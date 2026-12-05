@@ -186,77 +186,103 @@ public sealed class CycleReport
 
         Add("Headline", headline);
 
-        // Multi-threading scaling.
+        // Multi-threading scaling: per configuration when there are few, otherwise one summary line per strategy.
         var scaling = new List<string>();
+        var pairs = new List<(ReportGroup Single, ReportGroup Multi, double Speedup)>();
         foreach (var pair in Groups.GroupBy(g => g.ConfigStrategyKey))
         {
             var single = pair.FirstOrDefault(g => g.Threads == 1);
             var multi = pair.Where(g => g.Threads > 1).MaxBy(g => g.Threads);
-            if (single?.Median(Metrics.Speed) is not { } t1 || multi?.Median(Metrics.Speed) is not { } tn || tn <= 0)
+            if (single?.Median(Metrics.Speed) is { } t1 && multi?.Median(Metrics.Speed) is { } tn && tn > 0)
             {
-                continue;
-            }
-
-            var speedup = t1 / tn;
-            var name = string.Join(" · ", new[] { single.Configuration, single.Strategy }.Where(s => !string.IsNullOrEmpty(s)));
-            var cores = multi.CoresUsed is { } c ? $" It kept {c:0.0} cores busy on average." : string.Empty;
-            if (speedup > multi.Threads * 1.2)
-            {
-                scaling.Add($"{name}: {Metrics.FormatRatio(speedup)} faster with {multi.Threads} threads — more than the ideal {multi.Threads}×. " +
-                    "Splitting the data made the algorithm itself do less work (e.g. an n² algorithm on 1/" + multi.Threads +
-                    " of the data does far fewer steps), so this is not a fair threading comparison.");
-            }
-            else if (speedup >= 1.15)
-            {
-                scaling.Add($"{name}: {Metrics.FormatRatio(speedup)} faster with {multi.Threads} threads " +
-                    $"({speedup / multi.Threads:P0} of the ideal {multi.Threads}× speed-up).{cores}");
-            }
-            else if (speedup <= 0.87)
-            {
-                scaling.Add($"{name}: {Metrics.FormatRatio(1 / speedup)} slower with {multi.Threads} threads — the work itself took almost no time, " +
-                    "so starting and coordinating the threads cost more than it saved.");
-            }
-            else
-            {
-                scaling.Add($"{name}: no real gain from {multi.Threads} threads ({Metrics.FormatMs(t1)} vs {Metrics.FormatMs(tn)}).");
+                pairs.Add((single, multi, t1 / tn));
             }
         }
 
-        if (scaling.Count > 0 && Environment.ProcessorCount > 2)
+        foreach (var byStrategy in pairs.GroupBy(p => p.Single.Strategy))
+        {
+            var items = byStrategy.OrderByDescending(p => p.Speedup).ToList();
+            if (items.Count <= 3)
+            {
+                scaling.AddRange(items.Select(p => DescribeScaling(p.Single, p.Multi, p.Speedup)));
+                continue;
+            }
+
+            var threads = items.Max(p => p.Multi.Threads);
+            var prefix = byStrategy.Key is null ? "All languages" : $"Strategy '{byStrategy.Key}'";
+            var best = items[0];
+            var worst = items[^1];
+            string Speed(double x) => x >= 1 ? $"{Metrics.FormatRatio(x)} faster" : $"{Metrics.FormatRatio(1 / x)} slower";
+            if (items.All(p => p.Speedup > p.Multi.Threads * 1.2))
+            {
+                scaling.Add($"{prefix}: {Metrics.FormatRatio(worst.Speedup)} to {Metrics.FormatRatio(best.Speedup)} faster with {threads} threads in every language — " +
+                    "more than the ideal, because splitting the data made the algorithm itself do less work (not a fair threading comparison).");
+            }
+            else if (items.All(p => p.Speedup <= 0.87))
+            {
+                scaling.Add($"{prefix}: slower with {threads} threads in every language ({Speed(best.Speedup)} at best, {Speed(worst.Speedup)} at worst) — " +
+                    "the work took so little time that starting and coordinating threads cost more than it saved.");
+            }
+            else
+            {
+                scaling.Add($"{prefix}: with {threads} threads, {best.Single.Configuration} scaled best ({Speed(best.Speedup)}" +
+                    (best.Multi.CoresUsed is { } c ? $", {c:0.0} cores busy" : string.Empty) +
+                    $") and {worst.Single.Configuration} worst ({Speed(worst.Speedup)}).");
+            }
+        }
+
+        if (pairs.Any(p => p.Speedup is >= 1.15 and <= 15) && Environment.ProcessorCount > 2)
         {
             scaling.Add("Tip: on CPUs with hyper-threading/SMT, two threads share one physical core, so the ideal speed-up is roughly the number of physical cores, not threads.");
         }
 
         Add("Multi-threading", scaling);
 
-        // Strategy comparison.
+        // Strategy comparison: per configuration when there are few, otherwise summarised per threading mode.
         var strategies = new List<string>();
-        foreach (var pair in Groups.Where(g => g.Strategy is not null).GroupBy(g => g.ConfigThreadsKey))
+        var comparisons = Groups.Where(g => g.Strategy is not null).GroupBy(g => g.ConfigThreadsKey)
+            .Select(g => g.Where(x => x.Median(Metrics.Speed) is > 0).OrderBy(x => x.Median(Metrics.Speed)).ToList())
+            .Where(list => list.Count >= 2)
+            .ToList();
+        if (comparisons.Count <= 4)
         {
-            var byStrategy = pair.Where(g => g.Median(Metrics.Speed) is > 0).OrderBy(g => g.Median(Metrics.Speed)).ToList();
-            if (byStrategy.Count < 2)
+            foreach (var byStrategy in comparisons)
             {
-                continue;
+                var fast = byStrategy[0];
+                var slow = byStrategy[^1];
+                var ratio = slow.Median(Metrics.Speed)!.Value / fast.Median(Metrics.Speed)!.Value;
+                var prefix = $"{fast.Configuration} ({fast.ThreadsText})";
+                if (ratio < 1.15)
+                {
+                    strategies.Add($"{prefix}: '{fast.Strategy}' and '{slow.Strategy}' performed the same (within 15%).");
+                }
+                else if (ratio >= 50)
+                {
+                    strategies.Add($"{prefix}: '{fast.Strategy}' was {Metrics.FormatRatio(ratio)} faster than '{slow.Strategy}'. " +
+                        "A difference this large means one strategy does far less work — a smarter algorithm, or a compiler that skipped work. " +
+                        "Compare both in the Code tab.");
+                }
+                else
+                {
+                    strategies.Add($"{prefix}: '{fast.Strategy}' was {Metrics.FormatRatio(ratio)} faster than '{slow.Strategy}'.");
+                }
+            }
+        }
+        else
+        {
+            foreach (var mode in comparisons.GroupBy(c => c[0].Threads).OrderBy(g => g.Key))
+            {
+                var total = mode.Count();
+                var fastest = mode.GroupBy(c => c[0].Strategy).OrderByDescending(g => g.Count()).First();
+                var slowest = mode.GroupBy(c => c[^1].Strategy).OrderByDescending(g => g.Count()).First();
+                var ratios = mode.Select(c => c[^1].Median(Metrics.Speed)!.Value / c[0].Median(Metrics.Speed)!.Value).Order().ToList();
+                var threadsText = mode.Key == 1 ? "Single-threaded" : $"With {mode.Key} threads";
+                strategies.Add($"{threadsText}: '{fastest.Key}' was the fastest strategy in {fastest.Count()} of {total} configurations, " +
+                    $"'{slowest.Key}' the slowest in {slowest.Count()} of {total} " +
+                    $"(fastest vs slowest strategy: {Metrics.FormatRatio(ratios[0])} to {Metrics.FormatRatio(ratios[^1])} apart).");
             }
 
-            var fast = byStrategy[0];
-            var slow = byStrategy[^1];
-            var ratio = slow.Median(Metrics.Speed)!.Value / fast.Median(Metrics.Speed)!.Value;
-            var prefix = $"{fast.Configuration} ({fast.ThreadsText})";
-            if (ratio < 1.15)
-            {
-                strategies.Add($"{prefix}: '{fast.Strategy}' and '{slow.Strategy}' performed the same (within 15%) — this compiler did not take a shortcut.");
-            }
-            else if (ratio >= 50)
-            {
-                strategies.Add($"{prefix}: '{fast.Strategy}' was {Metrics.FormatRatio(ratio)} faster than '{slow.Strategy}'. " +
-                    "A difference this large means one strategy does far less work — a smarter algorithm, or a compiler that skipped work. " +
-                    "Compare both in the Code tab.");
-            }
-            else
-            {
-                strategies.Add($"{prefix}: '{fast.Strategy}' was {Metrics.FormatRatio(ratio)} faster than '{slow.Strategy}'.");
-            }
+            strategies.Add("Pick a single strategy above to compare the languages fairly on identical code.");
         }
 
         Add("Strategies", strategies);
@@ -301,6 +327,31 @@ public sealed class CycleReport
                 sections.Add(new InsightSection(title, items));
             }
         }
+    }
+
+    private static string DescribeScaling(ReportGroup single, ReportGroup multi, double speedup)
+    {
+        var name = string.Join(" · ", new[] { single.Configuration, single.Strategy }.Where(s => !string.IsNullOrEmpty(s)));
+        var cores = multi.CoresUsed is { } c ? $" It kept {c:0.0} cores busy on average." : string.Empty;
+        if (speedup > multi.Threads * 1.2)
+        {
+            return $"{name}: {Metrics.FormatRatio(speedup)} faster with {multi.Threads} threads — more than the ideal {multi.Threads}×. " +
+                $"Splitting the data made the algorithm itself do less work (e.g. an n² algorithm on 1/{multi.Threads} of the data does far fewer steps), " +
+                "so this is not a fair threading comparison.";
+        }
+
+        if (speedup >= 1.15)
+        {
+            return $"{name}: {Metrics.FormatRatio(speedup)} faster with {multi.Threads} threads ({speedup / multi.Threads:P0} of the ideal {multi.Threads}× speed-up).{cores}";
+        }
+
+        if (speedup <= 0.87)
+        {
+            return $"{name}: {Metrics.FormatRatio(1 / speedup)} slower with {multi.Threads} threads — the work itself took almost no time, " +
+                "so starting and coordinating the threads cost more than it saved.";
+        }
+
+        return $"{name}: no real gain from {multi.Threads} threads.";
     }
 
     private static string FormatParameter(string value) =>
