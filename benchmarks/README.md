@@ -58,3 +58,12 @@ Wrap each strategy's code in the source with markers so the app's Code view can 
 `quickParameters` is a small workload used when the app only needs to warm up the code (e.g. to capture JIT output).
 
 Python files use `# <strategy:NAME>` / `# </strategy:NAME>` instead of `//` comments.
+
+## Allocation tracking switch (Rust, C, C++)
+Rust, C and C++ count allocations themselves (a counting global allocator / tracked malloc / replaced operator new).
+The "Track allocations" setting can turn that off for maximum speed:
+* C / C++: compiled with `-DUPT_NO_ALLOC_TRACKING` → use plain malloc/free / the default operator new, no counters.
+* Rust: compiled with `--cfg upt_no_alloc_tracking` → no `#[global_allocator]` wrapper (add
+  `println!("cargo:rustc-check-cfg=cfg(upt_no_alloc_tracking)");` to build.rs so newer compilers don't warn).
+When tracking is off, OMIT `heapBeforeBytes`, `heapAfterBytes`, `leakedBytes` and `allocatedBytes` from RESULT
+(the report then shows those figures as unavailable). Everything else (time, CPU, peak memory, checksum) is unchanged.

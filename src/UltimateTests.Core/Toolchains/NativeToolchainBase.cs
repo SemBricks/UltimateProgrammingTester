@@ -72,6 +72,7 @@ public abstract partial class NativeToolchainBase(AppPaths paths, SecureDownload
         new("targetCpu", "Target CPU", ["generic", "native"], "generic", "native = -march=native: use every instruction set extension of this CPU."),
         new("lto", "Link-time optimisation", ["off", "on"], "off", "on = -flto: optimise across the whole program at link time."),
         new("std", "Language standard", Standards, Standards[0], IsCpp ? "C++ language standard (-std=…)." : "C language standard (-std=…)."),
+        new("trackAllocations", "Track allocations", ["on", "off"], "on", "Counts every memory allocation so reports can show allocated memory and leaks. It costs a little speed in allocation-heavy tests (about 25% for Rust in binary trees with the heap strategy, less elsewhere). Turn it off for maximum speed; the allocation and leak figures are then not available for that run."),
     ];
 
     public override void ValidateVersion(string version)
@@ -353,6 +354,12 @@ public abstract partial class NativeToolchainBase(AppPaths paths, SecureDownload
     private List<string> CompileFlags(IReadOnlyDictionary<string, string> normalized, bool forAssembly)
     {
         var args = new List<string> { $"-std={normalized["std"]}", "-" + normalized["opt"], "-pthread" };
+        if (normalized["trackAllocations"] == "off")
+        {
+            // Compiles the allocation-counting wrappers out entirely (zero overhead).
+            args.Add("-DUPT_NO_ALLOC_TRACKING");
+        }
+
         if (normalized["targetCpu"] == "native")
         {
             args.Add("-march=native");
