@@ -112,3 +112,28 @@ public sealed class StabilityAndGcTests
         Assert.Contains("Practically tied", headline, StringComparison.Ordinal);
     }
 }
+
+public sealed class LeakThresholdTests
+{
+    private static RunResult Run(long leaked, long? allocated, Guid cycle) => new()
+    {
+        CycleId = cycle, BenchmarkId = "binary-trees", BenchmarkName = "Binary trees", Language = "go", LanguageName = "Go",
+        ConfigurationName = "Go 1.27", Strategy = "heap", Threads = 15, Status = RunStatus.Succeeded, ElapsedMs = 450,
+        LeakedBytes = leaked, AllocatedBytes = allocated, Parameters = new Dictionary<string, string> { ["depth"] = "18" },
+    };
+
+    private static IReadOnlyList<string> Memory(RunResult r) =>
+        CycleReport.Build([r]).Single().Insights(Metrics.Speed).Single(s => s.Title == "Memory").Items;
+
+    [Fact]
+    public void RuntimeBookkeepingAfterHugeAllocationIsNotALeak() =>
+        Assert.Contains(Memory(Run(106_000, 1_043_000_000, Guid.NewGuid())), i => i.StartsWith("No memory leaks", StringComparison.Ordinal));
+
+    [Fact]
+    public void RealLeakIsStillReported() =>
+        Assert.Contains(Memory(Run(40_000_000, 1_043_000_000, Guid.NewGuid())), i => i.StartsWith("Possible leaks", StringComparison.Ordinal));
+
+    [Fact]
+    public void WithoutAllocationFigureThe64KbRuleApplies() =>
+        Assert.Contains(Memory(Run(106_000, null, Guid.NewGuid())), i => i.StartsWith("Possible leaks", StringComparison.Ordinal));
+}
