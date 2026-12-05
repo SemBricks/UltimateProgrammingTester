@@ -80,6 +80,12 @@ Multiplies two N×N matrices of doubles. Strategies: naive (textbook loop order,
 cache-friendly order that compilers vectorise) and blocked (64×64 tiles). The values are small whole numbers, so the
 result is exact and every language must produce the identical matrix (checked against `reference/reference.py`).
 
+### Recursion (function calls & stack)
+Function-call overhead and deep call stacks. Strategies: fibonacci (naive recursive Fibonacci, millions of tiny
+calls), ackermann (A(3, m), thousands of nested calls deep — runs on 256 MB-stack threads in every language) and
+explicitstack (the same Fibonacci work with a manual stack, showing the price of a function call). Results and call
+counts are verified exactly (`reference/reference.py`).
+
 ## Getting started (development)
 
 Requirements: .NET 10 SDK (or newer). Rust is **not** required – the app installs it itself.

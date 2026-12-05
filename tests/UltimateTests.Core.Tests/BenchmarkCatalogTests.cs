@@ -128,3 +128,23 @@ public sealed class CubeWorkTests
         Assert.Equal(1_073_741_824L, (long)BenchmarkCatalog.Load(Path.Combine(AppContext.BaseDirectory, "benchmarks"))
             .Single(b => b.Id == "matrix-multiply").EstimateWork(new Dictionary<string, string> { ["n"] = "1024" })!.Value);
 }
+
+public sealed class RecursionLimitTests
+{
+    private static BenchmarkDefinition Recursion() =>
+        BenchmarkCatalog.Load(Path.Combine(AppContext.BaseDirectory, "benchmarks")).Single(b => b.Id == "recursion");
+
+    private static void Check(string strategy, string fib, string ack) =>
+        Recursion().CheckLanguageLimits("python", Recursion().NormalizeParameters(
+            new Dictionary<string, string> { ["fib"] = fib, ["ackermann"] = ack, ["strategy"] = strategy }));
+
+    [Fact]
+    public void PythonLimitsOnlyApplyToTheValueTheStrategyUses()
+    {
+        Check("fibonacci", "27", "9");      // Ackermann value irrelevant for Fibonacci
+        Check("ackermann", "32", "7");      // Fibonacci value irrelevant for Ackermann
+        Assert.Throws<ArgumentException>(() => Check("fibonacci", "32", "5"));
+        Assert.Throws<ArgumentException>(() => Check("explicitstack", "32", "5"));
+        Assert.Throws<ArgumentException>(() => Check("ackermann", "20", "9"));
+    }
+}

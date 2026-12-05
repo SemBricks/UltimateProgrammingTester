@@ -39,8 +39,16 @@
       "label": "Strategy",
       "kind": "choice",
       "default": "fibonacci",
-      "defaultSelection": [ "fibonacci", "ackermann", "explicitstack" ],
-      "options": [ "fibonacci", "ackermann", "explicitstack" ],
+      "defaultSelection": [
+        "fibonacci",
+        "ackermann",
+        "explicitstack"
+      ],
+      "options": [
+        "fibonacci",
+        "ackermann",
+        "explicitstack"
+      ],
       "optionDescriptions": {
         "fibonacci": "Naive recursive Fibonacci — millions of tiny function calls",
         "ackermann": "The Ackermann function A(3, m) — very deep recursion (thousands of nested calls)",
@@ -49,21 +57,113 @@
       "description": "Compare fibonacci with explicitstack to see the price of a function call in each language; ackermann shows how each language copes with deep call stacks."
     }
   ],
-  "quickParameters": { "fib": "20", "ackermann": "5", "repeat": "1" },
-  "languageLimits": {
-    "python": {
-      "fib": { "max": 27, "reason": "Python function calls are slow: Fibonacci 32 × 16 repetitions is over 100 million Python calls (minutes). Lower Fibonacci n to 27 or less, or untick Python." },
-      "ackermann": { "max": 7, "reason": "Python function calls are slow: Ackermann 9 × 16 repetitions is about 180 million Python calls (minutes). Lower Ackermann m to 7 or less, or untick Python." }
-    }
+  "quickParameters": {
+    "fib": "20",
+    "ackermann": "5",
+    "repeat": "1"
   },
   "implementations": {
-    "csharp": { "path": "csharp", "entry": "Recursion", "mainFile": "Program.cs", "symbols": { "fibonacci": "Fib", "ackermann": "Ack", "explicitstack": "FibStack" } },
-    "rust": { "path": "rust", "entry": "recursion", "mainFile": "src/main.rs", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fib_stack" } },
-    "java": { "path": "java", "entry": "Recursion", "mainFile": "Recursion.java", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } },
-    "go": { "path": "go", "entry": "recursion", "mainFile": "main.go", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } },
-    "c": { "path": "c", "entry": "recursion", "mainFile": "recursion.c", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } },
-    "cpp": { "path": "cpp", "entry": "recursion", "mainFile": "recursion.cpp", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } },
-    "node": { "path": "node", "entry": "recursion", "mainFile": "recursion.js", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } },
-    "python": { "path": "python", "entry": "recursion", "mainFile": "recursion.py", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } }
+    "csharp": {
+      "path": "csharp",
+      "entry": "Recursion",
+      "mainFile": "Program.cs",
+      "symbols": {
+        "fibonacci": "Fib",
+        "ackermann": "Ack",
+        "explicitstack": "FibStack"
+      }
+    },
+    "rust": {
+      "path": "rust",
+      "entry": "recursion",
+      "mainFile": "src/main.rs",
+      "symbols": {
+        "fibonacci": "fib",
+        "ackermann": "ack",
+        "explicitstack": "fib_stack"
+      }
+    },
+    "java": {
+      "path": "java",
+      "entry": "Recursion",
+      "mainFile": "Recursion.java",
+      "symbols": {
+        "fibonacci": "fib",
+        "ackermann": "ack",
+        "explicitstack": "fibStack"
+      }
+    },
+    "go": {
+      "path": "go",
+      "entry": "recursion",
+      "mainFile": "main.go",
+      "symbols": {
+        "fibonacci": "fib",
+        "ackermann": "ack",
+        "explicitstack": "fibStack"
+      }
+    },
+    "c": {
+      "path": "c",
+      "entry": "recursion",
+      "mainFile": "recursion.c",
+      "symbols": {
+        "fibonacci": "fib",
+        "ackermann": "ack",
+        "explicitstack": "fibStack"
+      }
+    },
+    "cpp": {
+      "path": "cpp",
+      "entry": "recursion",
+      "mainFile": "recursion.cpp",
+      "symbols": {
+        "fibonacci": "fib",
+        "ackermann": "ack",
+        "explicitstack": "fibStack"
+      }
+    },
+    "node": {
+      "path": "node",
+      "entry": "recursion",
+      "mainFile": "recursion.js",
+      "symbols": {
+        "fibonacci": "fib",
+        "ackermann": "ack",
+        "explicitstack": "fibStack"
+      }
+    },
+    "python": {
+      "path": "python",
+      "entry": "recursion",
+      "mainFile": "recursion.py",
+      "symbols": {
+        "fibonacci": "fib",
+        "ackermann": "ack",
+        "explicitstack": "fibStack"
+      }
+    }
+  },
+  "languageStrategyLimits": {
+    "python": {
+      "fibonacci": {
+        "fib": {
+          "max": 27,
+          "reason": "Python function calls are slow: Fibonacci 32 × 16 repetitions is over 100 million Python calls (minutes). Lower Fibonacci n to 27 or less, or untick Python."
+        }
+      },
+      "explicitstack": {
+        "fib": {
+          "max": 27,
+          "reason": "Python function calls are slow: Fibonacci 32 × 16 repetitions is over 100 million Python calls (minutes). Lower Fibonacci n to 27 or less, or untick Python."
+        }
+      },
+      "ackermann": {
+        "ackermann": {
+          "max": 7,
+          "reason": "Python function calls are slow: Ackermann 9 × 16 repetitions is about 180 million Python calls (minutes). Lower Ackermann m to 7 or less, or untick Python."
+        }
+      }
+    }
   }
 }
