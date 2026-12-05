@@ -277,45 +277,7 @@ public sealed partial class RustToolchain(AppPaths paths, SecureDownloader downl
     }
 
     /// <summary>Extracts one function from an LLVM .s file and drops assembler directives.</summary>
-    internal static string? ExtractAsmFunction(IReadOnlyList<string> lines, string symbol)
-    {
-        var start = -1;
-        for (var i = 0; i < lines.Count; i++)
-        {
-            var line = lines[i];
-            if (line.Length > 0 && !char.IsWhiteSpace(line[0]) && line[0] != '.' && line.TrimEnd().EndsWith(':') &&
-                (line.Contains($"{symbol.Length}{symbol}", StringComparison.Ordinal) || line.TrimEnd(':') == symbol))
-            {
-                start = i;
-                break;
-            }
-        }
-
-        if (start < 0)
-        {
-            return null;
-        }
-
-        var result = new List<string>();
-        for (var i = start; i < lines.Count; i++)
-        {
-            var line = lines[i];
-            var trimmed = line.Trim();
-            if (i > start && (trimmed.StartsWith(".Lfunc_end", StringComparison.Ordinal) || trimmed == ".seh_endproc" || trimmed == ".cfi_endproc"))
-            {
-                break;
-            }
-
-            if (trimmed.Length == 0 || (trimmed.StartsWith('.') && !trimmed.EndsWith(':')) || trimmed.StartsWith("#", StringComparison.Ordinal))
-            {
-                continue;
-            }
-
-            result.Add(line.Replace('	', ' ').TrimEnd());
-        }
-
-        return string.Join(Environment.NewLine, result);
-    }
+    internal static string? ExtractAsmFunction(IReadOnlyList<string> lines, string symbol) => AsmListing.ExtractFunction(lines, symbol);
 
     private ProcessSpec CargoSpec(List<string> args, string toolchain, IReadOnlyDictionary<string, string> normalized, string target)
     {

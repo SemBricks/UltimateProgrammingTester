@@ -82,7 +82,8 @@ public abstract class ToolchainBase(AppPaths paths, SecureDownloader downloader)
         return result;
     }
 
-    protected string ToolchainRoot => Path.Combine(Paths.RuntimesRoot, Id);
+    /// <summary>Folder that holds this toolchain's installs (overridable so languages can share compilers).</summary>
+    protected virtual string ToolchainRoot => Path.Combine(Paths.RuntimesRoot, Id);
     protected string WorkDirectory(BenchmarkDefinition benchmark, string key) => Path.Combine(Paths.WorkRoot, Id, benchmark.Id, key);
 
     protected string NewDownloadDirectory()
