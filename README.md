@@ -75,6 +75,11 @@ the Computer Language Benchmarks Game). Strategies: heap (a normal object per no
 collector under pressure) and arena (nodes in one array per thread — the same work without per-node allocations).
 The node count is verified exactly.
 
+### Matrix multiplication (floating point)
+Multiplies two N×N matrices of doubles. Strategies: naive (textbook loop order, cache-unfriendly), ikj (same work,
+cache-friendly order that compilers vectorise) and blocked (64×64 tiles). The values are small whole numbers, so the
+result is exact and every language must produce the identical matrix (checked against `reference/reference.py`).
+
 ## Getting started (development)
 
 Requirements: .NET 10 SDK (or newer). Rust is **not** required – the app installs it itself.

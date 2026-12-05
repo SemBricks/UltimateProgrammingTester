@@ -15,7 +15,7 @@
       "min": 1,
       "max": 4096,
       "work": true,
-      "description": "Work grows with N³: 1024 ≈ 1.1 billion multiply-adds, 2048 ≈ 8.6 billion. Memory: 3 × N² × 8 bytes (1024 → 24 MB)."
+      "description": "Work grows with N³: 1024 ≈ 1.1 billion multiply-adds, 2048 ≈ 8.6 billion. Memory: 3 × N² × 8 bytes (1024 → 24 MB). Tip: sizes that are a power of two (1024, 2048) make the naive strategy extra slow, because every column of B lands in the same CPU-cache slots — try 1000 to see the difference."
     },
     {
       "key": "seed",
@@ -31,8 +31,16 @@
       "label": "Strategy",
       "kind": "choice",
       "default": "ikj",
-      "defaultSelection": [ "naive", "ikj", "blocked" ],
-      "options": [ "naive", "ikj", "blocked" ],
+      "defaultSelection": [
+        "naive",
+        "ikj",
+        "blocked"
+      ],
+      "options": [
+        "naive",
+        "ikj",
+        "blocked"
+      ],
       "optionDescriptions": {
         "naive": "Textbook loop order — reads B column by column, so the CPU cache misses all the time",
         "ikj": "Same work in a cache-friendly order — reads memory row by row, easy for compilers to vectorise (SIMD)",
@@ -41,18 +49,97 @@
       "description": "All three do exactly the same multiply-adds; only the order differs. The difference shows how much memory access patterns matter."
     }
   ],
-  "quickParameters": { "n": "64" },
+  "quickParameters": {
+    "n": "64"
+  },
   "languageLimits": {
-    "python": { "n": { "max": 256, "reason": "Python is interpreted; a 1024 × 1024 multiplication is over a billion Python operations and takes many minutes. Lower N to 256 or less, or untick Python." } }
+    "python": {
+      "n": {
+        "max": 256,
+        "reason": "Python is interpreted; a 1024 × 1024 multiplication is over a billion Python operations and takes many minutes. Lower N to 256 or less, or untick Python."
+      }
+    }
   },
   "implementations": {
-    "csharp": { "path": "csharp", "entry": "MatrixMultiply", "mainFile": "Program.cs", "symbols": { "naive": "MultiplyNaive", "ikj": "MultiplyIkj", "blocked": "MultiplyBlocked" } },
-    "rust": { "path": "rust", "entry": "matrix_multiply", "mainFile": "src/main.rs", "symbols": { "naive": "multiply_naive", "ikj": "multiply_ikj", "blocked": "multiply_blocked" } },
-    "java": { "path": "java", "entry": "MatrixMultiply", "mainFile": "MatrixMultiply.java", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } },
-    "go": { "path": "go", "entry": "matrix_multiply", "mainFile": "main.go", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } },
-    "c": { "path": "c", "entry": "matrix_multiply", "mainFile": "matrix_multiply.c", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } },
-    "cpp": { "path": "cpp", "entry": "matrix_multiply", "mainFile": "matrix_multiply.cpp", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } },
-    "node": { "path": "node", "entry": "matrix_multiply", "mainFile": "matrix_multiply.js", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } },
-    "python": { "path": "python", "entry": "matrix_multiply", "mainFile": "matrix_multiply.py", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } }
+    "csharp": {
+      "path": "csharp",
+      "entry": "MatrixMultiply",
+      "mainFile": "Program.cs",
+      "symbols": {
+        "naive": "MultiplyNaive",
+        "ikj": "MultiplyIkj",
+        "blocked": "MultiplyBlocked"
+      }
+    },
+    "rust": {
+      "path": "rust",
+      "entry": "matrix_multiply",
+      "mainFile": "src/main.rs",
+      "symbols": {
+        "naive": "multiply_naive",
+        "ikj": "multiply_ikj",
+        "blocked": "multiply_blocked"
+      }
+    },
+    "java": {
+      "path": "java",
+      "entry": "MatrixMultiply",
+      "mainFile": "MatrixMultiply.java",
+      "symbols": {
+        "naive": "multiplyNaive",
+        "ikj": "multiplyIkj",
+        "blocked": "multiplyBlocked"
+      }
+    },
+    "go": {
+      "path": "go",
+      "entry": "matrix_multiply",
+      "mainFile": "main.go",
+      "symbols": {
+        "naive": "multiplyNaive",
+        "ikj": "multiplyIkj",
+        "blocked": "multiplyBlocked"
+      }
+    },
+    "c": {
+      "path": "c",
+      "entry": "matrix_multiply",
+      "mainFile": "matrix_multiply.c",
+      "symbols": {
+        "naive": "multiplyNaive",
+        "ikj": "multiplyIkj",
+        "blocked": "multiplyBlocked"
+      }
+    },
+    "cpp": {
+      "path": "cpp",
+      "entry": "matrix_multiply",
+      "mainFile": "matrix_multiply.cpp",
+      "symbols": {
+        "naive": "multiplyNaive",
+        "ikj": "multiplyIkj",
+        "blocked": "multiplyBlocked"
+      }
+    },
+    "node": {
+      "path": "node",
+      "entry": "matrix_multiply",
+      "mainFile": "matrix_multiply.js",
+      "symbols": {
+        "naive": "multiplyNaive",
+        "ikj": "multiplyIkj",
+        "blocked": "multiplyBlocked"
+      }
+    },
+    "python": {
+      "path": "python",
+      "entry": "matrix_multiply",
+      "mainFile": "matrix_multiply.py",
+      "symbols": {
+        "naive": "multiplyNaive",
+        "ikj": "multiplyIkj",
+        "blocked": "multiplyBlocked"
+      }
+    }
   }
 }
