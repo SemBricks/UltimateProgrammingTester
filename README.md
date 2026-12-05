@@ -3,8 +3,9 @@
 A desktop app (Windows + Linux) that measures how fast and how memory-efficient programming languages are,
 by running the **same test** in each language, on **selectable runtime versions** and **settings**.
 
-Currently supported: **C# (.NET 6 – 11)**, **Rust (1.70 – latest, beta, nightly)**, **Java (Eclipse Temurin 11 – latest)**
-and **Go (1.18 – latest)**.
+Currently supported: **C# (.NET 6 – 11)**, **Rust (1.70 – latest, beta, nightly)**, **Java (Eclipse Temurin 11 – latest)**,
+**Go (1.18 – latest)**, **C and C++** (Clang via llvm-mingw and GCC via WinLibs on Windows; system gcc/clang on Linux/macOS)
+and **Node.js (18 – latest)**.
 
 ## Features
 
@@ -13,7 +14,8 @@ and **Go (1.18 – latest)**.
 - **Every version selectable** – pick e.g. .NET 8 vs 10 vs 11, or Rust 1.85 vs stable vs nightly.
 - **Settings per language** – .NET: GC mode, concurrent GC, tiered compilation, dynamic PGO.
   Rust: opt-level, LTO, codegen units, target-cpu. Java: garbage collector, JIT mode, max heap.
-  Go: GOGC, optimizations on/off, GOAMD64 level. Every language/version/settings combination is an editable card;
+  Go: GOGC, optimizations on/off, GOAMD64 level. C/C++: -O level, -march=native, LTO, language standard.
+  Node.js: JIT tiers (default / no TurboFan / interpreter only), heap sizes. Every language/version/settings combination is an editable card;
   duplicate a card to compare two variants of the same language.
 - **Runs in a separate process** – each test is a separate project, built with the chosen toolchain and started as a
   child process. The UI stays responsive, runs can be cancelled at any time, and runs are executed one after another
@@ -61,7 +63,7 @@ dotnet run --project src/UltimateTests.App          # the desktop app
 dotnet test --solution UltimateProgrammingTester.slnx
 ```
 
-On Linux/macOS the Rust tests additionally need a system C linker (`cc`), e.g. `sudo apt install build-essential`.
+On Linux/macOS, Rust, C and C++ use the system C compiler/linker, e.g. `sudo apt install build-essential clang`.
 On Windows nothing extra is needed (the GNU Rust toolchain brings its own linker).
 
 ### Command line
@@ -98,10 +100,12 @@ Override with the `UPT_DATA_DIR` environment variable. Contains `runtimes/`, `wo
 ## Security
 
 - Downloads are **HTTPS-only** and restricted to an allow-list of official hosts (Microsoft .NET CDN,
-  `static.rust-lang.org`, Adoptium API + its GitHub release hosts, `go.dev` / `dl.google.com`); every redirect hop is re-checked.
+  `static.rust-lang.org`, Adoptium API + GitHub release hosts, `go.dev` / `dl.google.com`, `api.github.com` for the
+  C/C++ compiler releases, `nodejs.org`); every redirect hop is re-checked.
 - Every downloaded binary is **hash-verified** before use: .NET SDKs against the SHA-512 in Microsoft's release
   metadata, `rustup-init` against its published SHA-256 (rustup verifies all components it installs), JDKs against
-  the SHA-256 from the Adoptium API, Go against the SHA-256 from go.dev.
+  the SHA-256 from the Adoptium API, Go against the SHA-256 from go.dev, C/C++ compilers against GitHub's published
+  SHA-256 asset digest, Node.js against its SHASUMS256.txt.
 - Archive extraction rejects path-traversal entries; deletes are restricted to the app's own data folder.
 - Child processes are started without a shell (argument lists, no string concatenation), user input (versions,
   parameters, settings) is validated against strict allow-lists, and environment variables that could inject code
