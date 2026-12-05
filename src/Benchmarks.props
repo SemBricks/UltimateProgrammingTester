@@ -1,0 +1,13 @@
+<Project>
+  <!-- Ships the benchmark sources next to the executable (they are built on the customer machine). -->
+  <PropertyGroup>
+    <_BenchmarksDir>$(MSBuildThisFileDirectory)..\benchmarks\</_BenchmarksDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="$(_BenchmarksDir)**\*"
+             Exclude="$(_BenchmarksDir)**\bin\**;$(_BenchmarksDir)**\obj\**;$(_BenchmarksDir)**\target\**;$(_BenchmarksDir)**\Cargo.lock"
+             LinkBase="benchmarks"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

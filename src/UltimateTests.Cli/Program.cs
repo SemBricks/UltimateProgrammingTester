@@ -1,0 +1,211 @@
+using UltimateTests.Core;
+using UltimateTests.Core.Infrastructure;
+using UltimateTests.Core.Model;
+using UltimateTests.Core.Running;
+using UltimateTests.Core.Storage;
+using UltimateTests.Core.Toolchains;
+
+// Command-line front-end. Usage:
+//   upt list
+//   upt versions <language>
+//   upt install <language> <version>
+//   upt uninstall <language> <version>
+//   upt run <benchmark> <language> <version> [--threads single|multi|<n>] [--param k=v]... [--set k=v]... [--no-install]
+//   upt results [--csv <file>]
+
+var paths = AppPaths.CreateDefault();
+paths.EnsureCreated();
+using var downloader = new SecureDownloader();
+var registry = ToolchainRegistry.CreateDefault(paths, downloader);
+var benchmarks = BenchmarkCatalog.Load(paths.BenchmarksRoot);
+var results = new JsonFileStore<RunResult>(paths.ResultsFile);
+
+using var cts = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;
+    cts.Cancel();
+};
+
+var log = new CallbackProgress<string>(Console.WriteLine);
+
+try
+{
+    switch (args.FirstOrDefault())
+    {
+        case "list":
+            Console.WriteLine($"Data folder: {paths.DataRoot}");
+            foreach (var b in benchmarks)
+            {
+                Console.WriteLine($"{b.Id,-16} {b.Name}  [{string.Join(", ", b.Implementations.Keys)}]");
+                foreach (var p in b.Parameters)
+                {
+                    Console.WriteLine($"    --param {p.Key}=<{(p.IsChoice ? string.Join("|", p.Options!) : "integer")}>  (default {p.Default})  {p.Label}");
+                }
+            }
+
+            foreach (var t in registry.All)
+            {
+                Console.WriteLine($"{t.Id,-16} {t.DisplayName}");
+                foreach (var s in t.Settings)
+                {
+                    Console.WriteLine($"    --set {s.Key}=<{string.Join("|", s.Options)}>  (default {s.Default})  {s.Label}");
+                }
+            }
+
+            return 0;
+
+        case "versions" when args.Length >= 2:
+        {
+            var toolchain = registry.Get(args[1]);
+            foreach (var v in await toolchain.GetAvailableVersionsAsync(cts.Token))
+            {
+                Console.WriteLine($"{(v.IsInstalled ? "*" : " ")} {v.Version,-12} {v.Label,-28} {v.Notes}");
+            }
+
+            return 0;
+        }
+
+        case "install" when args.Length >= 3:
+            await registry.Get(args[1]).InstallAsync(args[2], log, cts.Token);
+            return 0;
+
+        case "uninstall" when args.Length >= 3:
+            await registry.Get(args[1]).UninstallAsync(args[2], log, cts.Token);
+            return 0;
+
+        case "run" when args.Length >= 4:
+            return await RunAsync(args);
+
+        case "results":
+        {
+            var all = results.Load();
+            var csvIndex = Array.IndexOf(args, "--csv");
+            if (csvIndex > 0 && csvIndex + 1 < args.Length)
+            {
+                await using var writer = new StreamWriter(args[csvIndex + 1]);
+                CsvExporter.Write(writer, all);
+                Console.WriteLine($"Wrote {all.Count} results to {args[csvIndex + 1]}");
+            }
+            else
+            {
+                foreach (var r in all)
+                {
+                    Print(r);
+                }
+            }
+
+            return 0;
+        }
+
+        default:
+            Console.WriteLine("""
+                upt list
+                upt versions <language>
+                upt install <language> <version>
+                upt uninstall <language> <version>
+                upt run <benchmark> <language> <version> [--threads single|multi|<n>] [--param k=v]... [--set k=v]... [--no-install]
+                upt results [--csv <file>]
+                """);
+            return 1;
+    }
+}
+catch (OperationCanceledException)
+{
+    Console.Error.WriteLine("Cancelled.");
+    return 130;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine("Error: " + ex.Message);
+    return 1;
+}
+
+async Task<int> RunAsync(string[] a)
+{
+    var benchmark = benchmarks.FirstOrDefault(b => b.Id == a[1]) ?? throw new ArgumentException($"Unknown benchmark '{a[1]}'.");
+    var parameters = new Dictionary<string, string>();
+    var settings = new Dictionary<string, string>();
+    var threads = 1;
+    var runner = new BenchmarkRunner(registry);
+
+    for (var i = 4; i < a.Length; i++)
+    {
+        switch (a[i])
+        {
+            case "--threads" when i + 1 < a.Length:
+                var t = a[++i];
+                threads = t switch
+                {
+                    "single" => 1,
+                    "multi" => BenchmarkRunner.DefaultMultiThreadCount,
+                    _ => int.Parse(t, System.Globalization.CultureInfo.InvariantCulture),
+                };
+                break;
+            case "--param" when i + 1 < a.Length:
+                AddPair(parameters, a[++i]);
+                break;
+            case "--set" when i + 1 < a.Length:
+                AddPair(settings, a[++i]);
+                break;
+            case "--no-install":
+                runner.AutoInstallMissingRuntimes = false;
+                break;
+            default:
+                throw new ArgumentException($"Unknown option '{a[i]}'.");
+        }
+    }
+
+    var request = new RunRequest(benchmark, a[2], a[3], settings, parameters, threads, $"{a[2]} {a[3]}");
+    var lastFraction = -1.0;
+    var progress = new CallbackProgress<RunProgress>(p =>
+    {
+        if (p.Phase == RunPhase.Running && p.Fraction is { } f)
+        {
+            if (f - lastFraction >= 0.05 || f >= 1)
+            {
+                lastFraction = f;
+                Console.WriteLine($"  {f:P0}");
+            }
+        }
+        else
+        {
+            Console.WriteLine(p.Message);
+        }
+    });
+
+    var result = await runner.RunAsync(request, progress, cts.Token);
+    var all = results.Load();
+    all.Add(result);
+    results.Save(all);
+    Print(result);
+    return result.Status == RunStatus.Succeeded ? 0 : 1;
+}
+
+static void AddPair(Dictionary<string, string> target, string pair)
+{
+    var eq = pair.IndexOf('=');
+    if (eq <= 0)
+    {
+        throw new ArgumentException($"Expected key=value, got '{pair}'.");
+    }
+
+    target[pair[..eq]] = pair[(eq + 1)..];
+}
+
+static void Print(RunResult r)
+{
+    Console.WriteLine(
+        $"{r.StartedAt:yyyy-MM-dd HH:mm:ss}  {r.LanguageName} {r.Version}  [{r.SettingsText}]  {r.ParametersText}  threads={r.Threads}  {r.Status}");
+    if (r.Status == RunStatus.Succeeded)
+    {
+        Console.WriteLine(
+            $"    time {r.ElapsedMs:N1} ms (process {r.ProcessWallMs:N1} ms)  peak memory {r.PeakMemoryBytes / 1048576.0:N1} MB " +
+            $"(host-sampled {r.HostPeakMemoryBytes / 1048576.0:N1} MB)  leaked {r.LeakedBytes:N0} B  allocated {r.AllocatedBytes:N0} B");
+        Console.WriteLine($"    {r.Runtime}");
+    }
+    else
+    {
+        Console.WriteLine($"    {r.Error}");
+    }
+}

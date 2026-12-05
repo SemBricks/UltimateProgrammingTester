@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="..\Benchmarks.props" />
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>UltimateTests.Cli</RootNamespace>
+    <AssemblyName>upt</AssemblyName>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UltimateTests.Core\UltimateTests.Core.csproj" />
+  </ItemGroup>
+</Project>
