@@ -244,7 +244,8 @@ public sealed class CycleReport
             else if (ratio >= 50)
             {
                 strategies.Add($"{prefix}: '{fast.Strategy}' was {Metrics.FormatRatio(ratio)} faster than '{slow.Strategy}'. " +
-                    "A difference this large means the compiler skipped most of the work — compare the machine code in the Code tab.");
+                    "A difference this large means one strategy does far less work — a smarter algorithm, or a compiler that skipped work. " +
+                    "Compare both in the Code tab.");
             }
             else
             {
