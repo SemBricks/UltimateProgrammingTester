@@ -97,6 +97,8 @@ public static class ProcessRunner
         {
         }
 
+        // Kill synchronously inside Cancel(), so closing the app never leaves orphaned children behind.
+        using var killRegistration = ct.Register(() => Kill(process));
         using var monitorCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var monitorTask = monitor is null ? Task.CompletedTask : Task.Run(() => monitor(process, monitorCts.Token), CancellationToken.None);
         var stdoutTask = PumpAsync(process.StandardOutput, onStandardOutput);
