@@ -95,7 +95,7 @@ public final class SortBench {
     static void warmUp(Options o) {
         int[] w = generate(20_000, o.seed);
         int[] wb = o.threads > 1 ? new int[w.length] : null;
-        sortAll(w, wb, o.threads, o.quicksort, false);
+        sortAll(w, wb, o.threads, o.algorithm, false);
     }
 
     /** Generates, sorts (timed) and verifies. Returns {valid, checksum, elapsedNs, cpuBefore, cpuAfter}. */
@@ -106,7 +106,7 @@ public final class SortBench {
 
         long cpuBefore = cpuTimeNs();
         long start = System.nanoTime();
-        int[] sorted = sortAll(data, buffer, o.threads, o.quicksort, true);
+        int[] sorted = sortAll(data, buffer, o.threads, o.algorithm, true);
         long elapsedNs = System.nanoTime() - start;
         long cpuAfter = cpuTimeNs();
 
@@ -145,7 +145,7 @@ public final class SortBench {
     }
 
     /** Sorts T chunks in parallel, then merges them pairwise in parallel rounds. Returns the sorted array. */
-    static int[] sortAll(int[] data, int[] buffer, int threads, boolean quicksort, boolean reportProgress) {
+    static int[] sortAll(int[] data, int[] buffer, int threads, String algorithm, boolean reportProgress) {
         int n = data.length;
         int[] bounds = new int[threads + 1];
         for (int t = 0; t <= threads; t++) {
@@ -167,13 +167,7 @@ public final class SortBench {
         for (int t = 0; t < threads; t++) {
             final int lo = bounds[t];
             final int hi = bounds[t + 1];
-            jobs.add(() -> {
-                if (quicksort) {
-                    quickSort(data, lo, hi);
-                } else {
-                    sortBuiltin(data, lo, hi);
-                }
-            });
+            jobs.add(() -> sortChunk(data, lo, hi, algorithm));
         }
         runParallel(jobs);
         done += threads;
@@ -273,6 +267,16 @@ public final class SortBench {
         System.out.flush();
     }
 
+    static void sortChunk(int[] a, int lo, int hi, String algorithm) {
+        switch (algorithm) {
+            case "quicksort": quickSort(a, lo, hi); break;
+            case "mergesort": mergeSort(a, lo, hi); break;
+            case "radixsort": radixSort(a, lo, hi); break;
+            case "bubblesort": bubbleSort(a, lo, hi); break;
+            default: sortBuiltin(a, lo, hi); break;
+        }
+    }
+
     // <strategy:builtin>
     // The standard library sort: a dual-pivot quicksort for int[].
     static void sortBuiltin(int[] a, int lo, int hi) {
@@ -326,6 +330,107 @@ public final class SortBench {
         }
     }
     // </strategy:quicksort>
+
+    // <strategy:mergesort>
+    // Bottom-up merge sort: insertion-sort blocks of 32, then merge runs of doubling width
+    // between the array and a scratch buffer (allocated here: part of the algorithm's cost).
+    static void mergeSort(int[] a, int lo, int hi) {
+        int len = hi - lo;
+        if (len < 2) {
+            return;
+        }
+        for (int s = lo; s < hi; s += 32) {
+            int e = Math.min(s + 32, hi);
+            for (int i = s + 1; i < e; i++) {
+                int v = a[i];
+                int k = i - 1;
+                while (k >= s && a[k] > v) {
+                    a[k + 1] = a[k];
+                    k--;
+                }
+                a[k + 1] = v;
+            }
+        }
+        int[] tmp = new int[len];
+        int[] src = a;
+        int srcOff = lo;
+        int[] dst = tmp;
+        int dstOff = 0;
+        for (int width = 32; width < len; width *= 2) {
+            for (int left = 0; left < len; left += 2 * width) {
+                int mid = Math.min(left + width, len);
+                int right = Math.min(left + 2 * width, len);
+                int i = left, j = mid, k = left;
+                while (i < mid && j < right) {
+                    dst[dstOff + k++] = src[srcOff + i] <= src[srcOff + j] ? src[srcOff + i++] : src[srcOff + j++];
+                }
+                while (i < mid) {
+                    dst[dstOff + k++] = src[srcOff + i++];
+                }
+                while (j < right) {
+                    dst[dstOff + k++] = src[srcOff + j++];
+                }
+            }
+            int[] t = src; src = dst; dst = t;
+            int o = srcOff; srcOff = dstOff; dstOff = o;
+        }
+        if (src == tmp) {
+            System.arraycopy(tmp, 0, a, lo, len);
+        }
+    }
+    // </strategy:mergesort>
+
+    // <strategy:radixsort>
+    // LSD radix sort: 4 passes over the bytes of each (non-negative 31-bit) value, counting
+    // and scattering into a scratch buffer — no comparisons at all.
+    static void radixSort(int[] a, int lo, int hi) {
+        int len = hi - lo;
+        int[] tmp = new int[len];
+        int[] src = a;
+        int srcOff = lo;
+        int[] dst = tmp;
+        int dstOff = 0;
+        int[] count = new int[256];
+        for (int shift = 0; shift < 32; shift += 8) {
+            java.util.Arrays.fill(count, 0);
+            for (int i = 0; i < len; i++) {
+                count[(src[srcOff + i] >> shift) & 255]++;
+            }
+            int sum = 0;
+            for (int b = 0; b < 256; b++) {
+                int c = count[b];
+                count[b] = sum;
+                sum += c;
+            }
+            for (int i = 0; i < len; i++) {
+                int v = src[srcOff + i];
+                dst[dstOff + count[(v >> shift) & 255]++] = v;
+            }
+            int[] t = src; src = dst; dst = t;
+            int o = srcOff; srcOff = dstOff; dstOff = o;
+        }
+    }
+    // </strategy:radixsort>
+
+    // <strategy:bubblesort>
+    // Bubble sort with early exit: n² comparisons — only usable for small N.
+    static void bubbleSort(int[] a, int lo, int hi) {
+        for (int end = hi; end > lo + 1; end--) {
+            boolean swapped = false;
+            for (int i = lo; i < end - 1; i++) {
+                if (a[i] > a[i + 1]) {
+                    int t = a[i];
+                    a[i] = a[i + 1];
+                    a[i + 1] = t;
+                    swapped = true;
+                }
+            }
+            if (!swapped) {
+                break;
+            }
+        }
+    }
+    // </strategy:bubblesort>
 
     // Heap bytes still live right after a full GC (sum of heap pools' usage after last collection).
     private static long collectAndMeasure() {
@@ -426,7 +531,7 @@ public final class SortBench {
         int threads = 1;
         int n = 10_000_000;
         long seed = 42;
-        boolean quicksort;
+        String algorithm = "builtin";
 
         static Options parse(String[] args) {
             Options o = new Options();
@@ -449,10 +554,9 @@ public final class SortBench {
                     } else if (key.equals("seed")) {
                         o.seed = parseLong(value, "seed", 1, 4_294_967_295L);
                     } else if (key.equals("algorithm")) {
-                        if (value.equals("builtin")) {
-                            o.quicksort = false;
-                        } else if (value.equals("quicksort")) {
-                            o.quicksort = true;
+                        if (value.equals("builtin") || value.equals("quicksort") || value.equals("mergesort")
+                                || value.equals("radixsort") || value.equals("bubblesort")) {
+                            o.algorithm = value;
                         } else {
                             throw new IllegalArgumentException("unknown algorithm '" + value + "'");
                         }
