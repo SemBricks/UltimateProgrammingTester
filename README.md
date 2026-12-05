@@ -69,6 +69,12 @@ Strategies: builtin (everyday code: split + standard hash map with string keys �
 collection) and openaddressing (the same allocation-free hash table in every language). Verified against a reference
 implementation (`benchmarks/word-count/reference/reference.py`).
 
+### Binary trees (allocation & GC)
+Builds tens of millions of small tree nodes, counts and discards them while one long-lived tree stays alive (after
+the Computer Language Benchmarks Game). Strategies: heap (a normal object per node — allocator and garbage
+collector under pressure) and arena (nodes in one array per thread — the same work without per-node allocations).
+The node count is verified exactly.
+
 ## Getting started (development)
 
 Requirements: .NET 10 SDK (or newer). Rust is **not** required – the app installs it itself.
