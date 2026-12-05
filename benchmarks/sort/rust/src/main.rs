@@ -61,11 +61,20 @@ static GLOBAL: CountingAllocator = CountingAllocator;
 // Options
 // ---------------------------------------------------------------------------
 
+#[derive(Clone, Copy, PartialEq)]
+enum Algo {
+    Builtin,
+    Quick,
+    Merge,
+    Radix,
+    Bubble,
+}
+
 struct Options {
     threads: u64,
     n: u64,
     seed: u64,
-    quick: bool,
+    algo: Algo,
 }
 
 fn parse_u64(text: &str, name: &str, min: u64, max: u64) -> Result<u64, String> {
@@ -76,7 +85,7 @@ fn parse_u64(text: &str, name: &str, min: u64, max: u64) -> Result<u64, String> 
 }
 
 fn parse_args() -> Result<Options, String> {
-    let mut o = Options { threads: 1, n: 10_000_000, seed: 42, quick: false };
+    let mut o = Options { threads: 1, n: 10_000_000, seed: 42, algo: Algo::Builtin };
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -91,9 +100,12 @@ fn parse_args() -> Result<Options, String> {
                     "n" => o.n = parse_u64(value, "n", 1, 200_000_000)?,
                     "seed" => o.seed = parse_u64(value, "seed", 1, 4_294_967_295)?,
                     "algorithm" => {
-                        o.quick = match value {
-                            "builtin" => false,
-                            "quicksort" => true,
+                        o.algo = match value {
+                            "builtin" => Algo::Builtin,
+                            "quicksort" => Algo::Quick,
+                            "mergesort" => Algo::Merge,
+                            "radixsort" => Algo::Radix,
+                            "bubblesort" => Algo::Bubble,
                             _ => return Err(format!("unknown algorithm '{}'", value)),
                         }
                     }
@@ -167,12 +179,140 @@ fn quick_sort(a: &mut [i32], mut lo: isize, mut hi: isize) {
 }
 // </strategy:quicksort>
 
-fn sort_chunk(chunk: &mut [i32], quick: bool) {
-    if quick {
-        let len = chunk.len() as isize;
-        quick_sort(chunk, 0, len);
-    } else {
-        sort_builtin(chunk);
+// <strategy:mergesort>
+/// Bottom-up merge sort: insertion sort on blocks of 32, then merge passes of doubling width,
+/// ping-ponging between the array and a scratch buffer allocated here. Sorts a[lo..hi).
+#[inline(never)]
+fn merge_sort(a: &mut [i32], lo: usize, hi: usize) {
+    let len = hi - lo;
+    if len < 2 {
+        return;
+    }
+    let a = &mut a[lo..hi];
+    let mut s = 0;
+    while s < len {
+        let e = (s + 32).min(len);
+        let mut i = s + 1;
+        while i < e {
+            let v = a[i];
+            let mut k = i;
+            while k > s && a[k - 1] > v {
+                a[k] = a[k - 1];
+                k -= 1;
+            }
+            a[k] = v;
+            i += 1;
+        }
+        s += 32;
+    }
+
+    let mut tmp: Vec<i32> = vec![0; len];
+    let mut src_is_tmp = false;
+    let mut width = 32;
+    while width < len {
+        {
+            let (src, dst): (&[i32], &mut [i32]) = if src_is_tmp { (&tmp[..], &mut *a) } else { (&*a, &mut tmp[..]) };
+            let mut left = 0;
+            while left < len {
+                let mid = (left + width).min(len);
+                let right = (left + 2 * width).min(len);
+                let (mut i, mut j, mut k) = (left, mid, left);
+                while i < mid && j < right {
+                    if src[i] <= src[j] {
+                        dst[k] = src[i];
+                        i += 1;
+                    } else {
+                        dst[k] = src[j];
+                        j += 1;
+                    }
+                    k += 1;
+                }
+                while i < mid {
+                    dst[k] = src[i];
+                    i += 1;
+                    k += 1;
+                }
+                while j < right {
+                    dst[k] = src[j];
+                    j += 1;
+                    k += 1;
+                }
+                left += 2 * width;
+            }
+        }
+        src_is_tmp = !src_is_tmp;
+        width *= 2;
+    }
+    if src_is_tmp {
+        a.copy_from_slice(&tmp);
+    }
+}
+// </strategy:mergesort>
+
+// <strategy:radixsort>
+/// LSD radix sort on non-negative 31-bit values: 4 counting passes over the bytes (shift 0, 8, 16, 24),
+/// ping-ponging between the array and a scratch buffer allocated here. After 4 passes the result is
+/// back in a[lo..hi). No comparisons at all.
+#[inline(never)]
+fn radix_sort(a: &mut [i32], lo: usize, hi: usize) {
+    let len = hi - lo;
+    let a = &mut a[lo..hi];
+    let mut tmp: Vec<i32> = vec![0; len];
+    let mut src_is_tmp = false;
+    for pass in 0..4u32 {
+        let shift = pass * 8;
+        let (src, dst): (&[i32], &mut [i32]) = if src_is_tmp { (&tmp[..], &mut *a) } else { (&*a, &mut tmp[..]) };
+        let mut count = [0usize; 256];
+        for &v in src.iter() {
+            count[((v >> shift) & 255) as usize] += 1;
+        }
+        let mut sum = 0;
+        for c in count.iter_mut() {
+            let k = *c;
+            *c = sum;
+            sum += k;
+        }
+        for &v in src.iter() {
+            let b = ((v >> shift) & 255) as usize;
+            dst[count[b]] = v;
+            count[b] += 1;
+        }
+        src_is_tmp = !src_is_tmp;
+    }
+}
+// </strategy:radixsort>
+
+// <strategy:bubblesort>
+/// Bubble sort with early exit: n² comparisons — only sensible for small N. Sorts a[lo..hi).
+#[inline(never)]
+fn bubble_sort(a: &mut [i32], lo: usize, hi: usize) {
+    let mut end = hi;
+    while end > lo + 1 {
+        let mut swapped = false;
+        let mut i = lo;
+        while i < end - 1 {
+            if a[i] > a[i + 1] {
+                a.swap(i, i + 1);
+                swapped = true;
+            }
+            i += 1;
+        }
+        if !swapped {
+            break;
+        }
+        end -= 1;
+    }
+}
+// </strategy:bubblesort>
+
+fn sort_chunk(chunk: &mut [i32], algo: Algo) {
+    let len = chunk.len();
+    match algo {
+        Algo::Builtin => sort_builtin(chunk),
+        Algo::Quick => quick_sort(chunk, 0, len as isize),
+        Algo::Merge => merge_sort(chunk, 0, len),
+        Algo::Radix => radix_sort(chunk, 0, len),
+        Algo::Bubble => bubble_sort(chunk, 0, len),
     }
 }
 
@@ -213,7 +353,7 @@ fn split_at_bounds<'a>(mut slice: &'a mut [i32], bounds: &[usize]) -> Vec<&'a mu
 
 /// Chunks sorted in parallel, then pairwise merge rounds in parallel.
 /// Returns true when the result ended up in `buffer` instead of `data`.
-fn parallel_sort(data: &mut [i32], buffer: &mut [i32], threads: usize, quick: bool, report: bool) -> bool {
+fn parallel_sort(data: &mut [i32], buffer: &mut [i32], threads: usize, algo: Algo, report: bool) -> bool {
     let n = data.len();
     let mut rounds = 0u64;
     let mut runs = threads;
@@ -228,12 +368,12 @@ fn parallel_sort(data: &mut [i32], buffer: &mut [i32], threads: usize, quick: bo
     let mut bounds: Vec<usize> = (0..=threads).map(|t| ((n as u128) * (t as u128) / (threads as u128)) as usize).collect();
 
     if threads == 1 {
-        sort_chunk(data, quick);
+        sort_chunk(data, algo);
     } else {
         let pieces = split_at_bounds(data, &bounds);
         std::thread::scope(|scope| {
             for piece in pieces {
-                scope.spawn(move || sort_chunk(piece, quick));
+                scope.spawn(move || sort_chunk(piece, algo));
             }
         });
     }
@@ -401,7 +541,7 @@ struct Outcome {
 }
 
 /// One complete sort cycle: allocate, generate, sort (timed), verify, release.
-fn run_cycle(n: usize, seed: u32, threads: usize, quick: bool, report: bool) -> Outcome {
+fn run_cycle(n: usize, seed: u32, threads: usize, algo: Algo, report: bool) -> Outcome {
     let mut data = vec![0i32; n];
     let mut buffer = vec![0i32; if threads > 1 { n } else { 0 }];
 
@@ -417,7 +557,7 @@ fn run_cycle(n: usize, seed: u32, threads: usize, quick: bool, report: bool) -> 
 
     let cpu_before = cpu_time_ns();
     let start = Instant::now();
-    let in_buffer = parallel_sort(&mut data, &mut buffer, threads, quick, report);
+    let in_buffer = parallel_sort(&mut data, &mut buffer, threads, algo, report);
     let elapsed_ns = start.elapsed().as_nanos();
     let cpu_ns = cpu_time_ns().saturating_sub(cpu_before);
 
@@ -439,11 +579,11 @@ fn main() {
     println!("READY");
 
     // Warm-up: a small sort with the same algorithm and thread count, before the baseline.
-    run_cycle(20_000, o.seed as u32, o.threads as usize, o.quick, false);
+    run_cycle(20_000, o.seed as u32, o.threads as usize, o.algo, false);
 
     let heap_before = LIVE_BYTES.load(Ordering::SeqCst);
     let allocated_before = TOTAL_ALLOCATED.load(Ordering::SeqCst);
-    let r = run_cycle(o.n as usize, o.seed as u32, o.threads as usize, o.quick, true);
+    let r = run_cycle(o.n as usize, o.seed as u32, o.threads as usize, o.algo, true);
     let heap_after = LIVE_BYTES.load(Ordering::SeqCst);
     let allocated_after = TOTAL_ALLOCATED.load(Ordering::SeqCst);
 
