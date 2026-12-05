@@ -45,6 +45,8 @@ Currently supported: **C# (.NET 6 – 11)**, **Rust (1.70 – latest, beta, nigh
 | Sampled peak | Peak working set observed by the app while polling the process (cross-check). |
 | Leaked | Heap bytes still held after the test finished and cleaned up, relative to a baseline taken right before the test. C#: managed heap after full GC. Rust: live bytes from a counting allocator. |
 | Allocated | Total heap bytes allocated during the measured section. |
+| GC runs / GC pauses | Garbage collections during the test and their total pause time (C#, Java, Go, Node.js, Python; Rust/C/C++ have no GC). |
+| Stability | With repetitions > 1: run-to-run variation (±%). Differences smaller than the noise are reported as a tie. |
 
 Every test also returns a checksum; a run with a wrong result is marked as failed.
 
@@ -56,6 +58,16 @@ Counts from 0 to Y, X times (default 1,000,000 × 1,000,000 = 10¹² increments)
 - **opaque** (default): each increment is a volatile read + write, so no compiler can skip the work – a fair comparison.
 - **plain**: an ordinary counter. Optimising compilers may collapse the whole loop – this shows optimiser strength,
   not loop speed.
+
+### Sort N numbers
+Sorts N pseudo-random integers (identical in every language). Strategies: builtin (standard library), quicksort,
+mergesort, radixsort and bubblesort (n², limited to small N) — identical hand-written algorithms in every language.
+
+### Word count (hash map)
+Counts word frequencies in a generated, Zipf-distributed text (like real language) and finds the top 10.
+Strategies: builtin (everyday code: split + standard hash map with string keys — shows allocations and garbage
+collection) and openaddressing (the same allocation-free hash table in every language). Verified against a reference
+implementation (`benchmarks/word-count/reference/reference.py`).
 
 ## Getting started (development)
 
