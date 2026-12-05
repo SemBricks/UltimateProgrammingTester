@@ -88,6 +88,48 @@ public sealed class ValidationTests
         }
     }
 
+    [Theory]
+    [InlineData("25", true)]
+    [InlineData("11", true)]
+    [InlineData("8", false)]
+    [InlineData("25.0.1", false)]
+    [InlineData("25; calc", false)]
+    [InlineData("", false)]
+    public void ValidatesJavaVersions(string version, bool valid)
+    {
+        using var downloader = new SecureDownloader();
+        var java = new JavaToolchain(new AppPaths(Path.GetTempPath(), Path.GetTempPath()), downloader);
+        if (valid)
+        {
+            java.ValidateVersion(version);
+        }
+        else
+        {
+            Assert.Throws<ArgumentException>(() => java.ValidateVersion(version));
+        }
+    }
+
+    [Fact]
+    public void ExtractsJavapMethod()
+    {
+        const string javap = """
+            class X {
+              static long countPlain(long, long, long);
+                Code:
+                   0: lconst_0
+                   1: lreturn
+
+              static long other();
+                Code:
+                   0: lconst_0
+            }
+            """;
+        var method = JavaToolchain.ExtractJavapMethod(javap, "countPlain");
+        Assert.NotNull(method);
+        Assert.Contains("lreturn", method);
+        Assert.DoesNotContain("other", method);
+    }
+
     [Fact]
     public void RejectsUnknownSettings()
     {
