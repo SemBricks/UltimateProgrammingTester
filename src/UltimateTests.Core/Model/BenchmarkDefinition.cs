@@ -32,17 +32,31 @@ public sealed class BenchmarkDefinition
     /// </summary>
     public double? MaxPlausibleOpsPerNsPerThread { get; init; }
 
+    /// <summary>Limits for one language + strategy combination (e.g. Python bubble sort): language → strategy → parameter → limit.</summary>
+    public Dictionary<string, Dictionary<string, Dictionary<string, StrategyLimit>>>? LanguageStrategyLimits { get; init; }
+
     /// <summary>True for tests the user created in the Custom tests tab.</summary>
     public bool Custom { get; init; }
 
     /// <summary>Throws when a parameter exceeds the limit for <paramref name="languageId"/> (e.g. Python with a huge workload).</summary>
     public void CheckLanguageLimits(string languageId, IReadOnlyDictionary<string, string> parameters)
     {
-        if (LanguageLimits is null || !LanguageLimits.TryGetValue(languageId, out var limits))
+        if (StrategyParameter is not null && LanguageStrategyLimits is not null &&
+            LanguageStrategyLimits.TryGetValue(languageId, out var byStrategy) &&
+            parameters.TryGetValue(StrategyParameter, out var strategy) &&
+            byStrategy.TryGetValue(strategy, out var combined))
         {
-            return;
+            CheckLimits(combined, parameters, languageId);
         }
 
+        if (LanguageLimits is not null && LanguageLimits.TryGetValue(languageId, out var limits))
+        {
+            CheckLimits(limits, parameters, languageId);
+        }
+    }
+
+    private void CheckLimits(Dictionary<string, StrategyLimit> limits, IReadOnlyDictionary<string, string> parameters, string languageId)
+    {
         foreach (var (key, limit) in limits)
         {
             if (limit.Max is { } max && parameters.TryGetValue(key, out var raw) &&

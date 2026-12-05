@@ -5,7 +5,7 @@ by running the **same test** in each language, on **selectable runtime versions*
 
 Currently supported: **C# (.NET 6 – 11)**, **Rust (1.70 – latest, beta, nightly)**, **Java (Eclipse Temurin 11 – latest)**,
 **Go (1.18 – latest)**, **C and C++** (Clang via llvm-mingw and GCC via WinLibs on Windows; system gcc/clang on Linux/macOS)
-and **Node.js (18 – latest)**.
+**Node.js (18 – latest)** and **Python (3.11 – latest, incl. the free-threaded no-GIL builds)**.
 
 ## Features
 
@@ -29,6 +29,9 @@ and **Node.js (18 – latest)**.
   (time, total time, CPU time, peak memory, leaks, allocations) and the whole report re-ranks; filter by strategy.
 - **Code view** – two panes side by side: the source of each strategy, its measured performance, and the machine code
   the compiler produced (C#: JIT disassembly, Rust: LLVM assembly, Go: compiler assembly, Java: bytecode + JIT events).
+- **Custom tests** – create your own test: write one `work(n, thread, threads)` function per language in a
+  highlighted code editor (line numbers), check/compile it with one click (errors point at your own lines),
+  and the app verifies all languages return the same result. Custom tests run like built-in ones, with full reports.
 - **All runs** – sortable grid of every run, persisted between sessions, exportable to CSV.
 
 ## Measurements
@@ -87,6 +90,11 @@ scripts/publish.sh            # or scripts\publish.ps1 on Windows
 Produces self-contained folders in `publish/<rid>` (win-x64, linux-x64, linux-arm64). The customer does not need .NET
 installed; just start `UltimateProgrammingTester` (or `.exe`).
 
+## Logs
+
+Everything shown in the app's log panel is also written to `logs/app-YYYY-MM-DD.log` in the data folder, including
+unexpected errors — attach it when reporting a problem.
+
 ## Where data is stored
 
 | OS | Folder |
@@ -94,8 +102,8 @@ installed; just start `UltimateProgrammingTester` (or `.exe`).
 | Windows | `%LOCALAPPDATA%\UltimateProgrammingTester` |
 | Linux | `~/.local/share/UltimateProgrammingTester` |
 
-Override with the `UPT_DATA_DIR` environment variable. Contains `runtimes/`, `work/` (build cache), `results.json`,
-`configurations.json`. Deleting the folder resets the app completely.
+Override with the `UPT_DATA_DIR` environment variable. Contains `runtimes/`, `work/` (build cache), `custom-tests/`,
+`logs/`, `results.json`, `configurations.json`. Deleting the folder resets the app completely.
 
 ## Security
 

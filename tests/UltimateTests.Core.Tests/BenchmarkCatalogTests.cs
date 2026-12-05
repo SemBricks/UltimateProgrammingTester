@@ -79,3 +79,27 @@ public sealed class StrategyLimitTests
         Sort().NormalizeParameters(new Dictionary<string, string> { ["n"] = "10000000", ["algorithm"] = "radixsort" });
     }
 }
+
+public sealed class LanguageLimitTests
+{
+    private static BenchmarkDefinition Sort() =>
+        BenchmarkCatalog.Load(Path.Combine(AppContext.BaseDirectory, "benchmarks")).Single(b => b.Id == "sort");
+
+    [Fact]
+    public void PythonBubbleSortHasItsOwnLowerLimit()
+    {
+        var p = Sort().NormalizeParameters(new Dictionary<string, string> { ["n"] = "100000", ["algorithm"] = "bubblesort" });
+        Assert.Throws<ArgumentException>(() => Sort().CheckLanguageLimits("python", p));
+        Sort().CheckLanguageLimits("rust", p);
+
+        var small = Sort().NormalizeParameters(new Dictionary<string, string> { ["n"] = "20000", ["algorithm"] = "bubblesort" });
+        Sort().CheckLanguageLimits("python", small);
+    }
+
+    [Fact]
+    public void PythonIsLimitedForHugeSorts()
+    {
+        var p = Sort().NormalizeParameters(new Dictionary<string, string> { ["n"] = "10000000", ["algorithm"] = "radixsort" });
+        Assert.Throws<ArgumentException>(() => Sort().CheckLanguageLimits("python", p));
+    }
+}

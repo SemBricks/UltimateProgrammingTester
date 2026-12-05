@@ -535,6 +535,11 @@ public sealed class MainViewModel : ViewModelBase
             try
             {
                 benchmark.CheckLanguageLimits(configuration.Model.Language, baseParameters);
+                foreach (var strategy in strategies)
+                {
+                    benchmark.CheckLanguageLimits(configuration.Model.Language,
+                        new Dictionary<string, string>(baseParameters) { [benchmark.StrategyParameter!] = strategy });
+                }
             }
             catch (ArgumentException ex)
             {

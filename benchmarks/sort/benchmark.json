@@ -168,5 +168,15 @@
         "reason": "Python is interpreted and roughly 50–100× slower than compiled languages; sorting 10 million numbers with the hand-written algorithms takes minutes per run. Lower N to 1,000,000 or less, or untick Python."
       }
     }
+  },
+  "languageStrategyLimits": {
+    "python": {
+      "bubblesort": {
+        "n": {
+          "max": 20000,
+          "reason": "Bubble sort in Python takes about 6 minutes for 100,000 numbers. Lower N to 20,000 or less to include Python with bubble sort, or untick one of them."
+        }
+      }
+    }
   }
 }
