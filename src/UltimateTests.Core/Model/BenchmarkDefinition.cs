@@ -14,6 +14,9 @@ public sealed class BenchmarkDefinition
     /// <summary>Key of the choice parameter whose values are alternative implementations (strategies).</summary>
     public string? StrategyParameter { get; init; }
 
+    /// <summary>What one unit of work is called (e.g. "increments"), used for the workload estimate.</summary>
+    public string WorkUnit { get; init; } = "operations";
+
     /// <summary>A tiny workload used for warm-up runs (e.g. capturing JIT output).</summary>
     public Dictionary<string, string>? QuickParameters { get; init; }
 
@@ -132,6 +135,9 @@ public sealed class BenchmarkParameter
     public long? Max { get; init; }
     public List<string>? Options { get; init; }
     public Dictionary<string, string>? OptionDescriptions { get; init; }
+
+    /// <summary>True when this parameter scales the amount of work (the estimate multiplies these).</summary>
+    public bool Work { get; init; }
     public string? Description { get; init; }
 
     [JsonIgnore]

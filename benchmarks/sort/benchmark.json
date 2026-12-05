@@ -1,0 +1,50 @@
+{
+  "id": "sort",
+  "name": "Sort N numbers",
+  "description": "Generates N pseudo-random whole numbers (exactly the same numbers in every language) and sorts them. Multi-threaded: every thread sorts an equal chunk, then the sorted chunks are merged in parallel. Only the sorting is timed.",
+  "strategyParameter": "algorithm",
+  "workUnit": "numbers to sort",
+  "parameters": [
+    {
+      "key": "n",
+      "label": "How many numbers (N)",
+      "kind": "integer",
+      "default": "10000000",
+      "min": 1,
+      "max": 200000000,
+      "work": true,
+      "description": "Each number takes 4 bytes; multi-threaded runs need the same amount again for merging."
+    },
+    {
+      "key": "seed",
+      "label": "Random seed",
+      "kind": "integer",
+      "default": "42",
+      "min": 1,
+      "max": 4294967295,
+      "description": "Same seed = exactly the same numbers in every language, so results can be cross-checked."
+    },
+    {
+      "key": "algorithm",
+      "label": "Strategy",
+      "kind": "choice",
+      "default": "builtin",
+      "options": [ "builtin", "quicksort" ],
+      "optionDescriptions": {
+        "builtin": "The language's standard-library sort — what you would normally use",
+        "quicksort": "The same hand-written quicksort in every language — a fair language comparison"
+      },
+      "description": "builtin compares how good each language's standard library is; quicksort compares the languages themselves on identical code."
+    }
+  ],
+  "quickParameters": { "n": "200000" },
+  "implementations": {
+    "csharp": { "path": "csharp", "entry": "SortBench", "mainFile": "Program.cs", "symbols": { "builtin": "SortBuiltin", "quicksort": "QuickSort" } },
+    "rust": { "path": "rust", "entry": "sort_bench", "mainFile": "src/main.rs", "symbols": { "builtin": "sort_builtin", "quicksort": "quick_sort" } },
+    "java": { "path": "java", "entry": "SortBench", "mainFile": "SortBench.java", "symbols": { "builtin": "sortBuiltin", "quicksort": "quickSort" } },
+    "go": { "path": "go", "entry": "sort_bench", "mainFile": "main.go", "symbols": { "builtin": "sortBuiltin", "quicksort": "quickSort" } },
+    "c": { "path": "c", "entry": "sort_bench", "mainFile": "sort_bench.c", "symbols": { "builtin": "sortBuiltin", "quicksort": "quickSort" } },
+    "cpp": { "path": "cpp", "entry": "sort_bench", "mainFile": "sort_bench.cpp", "symbols": { "builtin": "sortBuiltin", "quicksort": "quickSort" } },
+    "node": { "path": "node", "entry": "sort_bench", "mainFile": "sort_bench.js", "symbols": { "builtin": "sortBuiltin", "quicksort": "quickSort" } }
+  }
+}

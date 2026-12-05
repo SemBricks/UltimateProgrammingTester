@@ -67,6 +67,7 @@ public sealed class ParameterInputViewModel : ViewModelBase
     public bool IsStrategy { get; }
     public bool IsChoice => Definition.IsChoice && !IsStrategy;
     public bool IsInteger => !Definition.IsChoice;
+    public bool IsWork => Definition.Work;
     public IReadOnlyList<string> Options => Definition.Options ?? [];
     public IReadOnlyList<OptionToggleViewModel> StrategyOptions { get; }
 
