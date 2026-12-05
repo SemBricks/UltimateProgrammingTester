@@ -1,0 +1,28 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:UltimateTests.App.ViewModels"
+             xmlns:model="using:UltimateTests.Core.Model"
+             xmlns:views="using:UltimateTests.App.Views"
+             x:Class="UltimateTests.App.Views.CodeView"
+             x:DataType="vm:CodeViewModel">
+  <DockPanel Margin="10,4,10,10">
+    <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="0,0,0,10">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <TextBlock Classes="h2" Text="Test" Margin="0" VerticalAlignment="Center" />
+        <ComboBox ItemsSource="{Binding Benchmarks}" SelectedItem="{Binding Benchmark}" MinWidth="260">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="model:BenchmarkDefinition">
+              <TextBlock Text="{Binding Name}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+      </StackPanel>
+      <TextBlock Classes="hint"
+                 Text="Compare two languages, versions or strategies side by side: ① the source code, ② how it performed, ③ the machine code (or bytecode) the compiler turned it into. Small differences in source can produce very different instructions." />
+    </StackPanel>
+    <Grid ColumnDefinitions="*,12,*">
+      <views:CodePaneView DataContext="{Binding Left}" />
+      <views:CodePaneView Grid.Column="2" DataContext="{Binding Right}" />
+    </Grid>
+  </DockPanel>
+</UserControl>

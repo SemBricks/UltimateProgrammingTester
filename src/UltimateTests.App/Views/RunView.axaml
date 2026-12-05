@@ -1,0 +1,199 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:UltimateTests.App.ViewModels"
+             xmlns:model="using:UltimateTests.Core.Model"
+             x:Class="UltimateTests.App.Views.RunView"
+             x:DataType="vm:MainViewModel">
+  <Grid ColumnDefinitions="390,*" RowDefinitions="*,6,170">
+
+    <!-- ============ 1. What to test ============ -->
+    <ScrollViewer Grid.Column="0" Grid.Row="0">
+      <StackPanel Margin="10,4,14,10" Spacing="4">
+        <TextBlock Classes="h2" Text="1 · What to test" Margin="0,4,0,4" />
+        <ComboBox ItemsSource="{Binding Benchmarks}" SelectedItem="{Binding SelectedBenchmark}" HorizontalAlignment="Stretch">
+          <ComboBox.ItemTemplate>
+            <DataTemplate x:DataType="model:BenchmarkDefinition">
+              <TextBlock Text="{Binding Name}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+        </ComboBox>
+        <TextBlock Classes="hint" Text="{Binding SelectedBenchmark.Description, FallbackValue=''}" />
+
+        <ItemsControl ItemsSource="{Binding Parameters}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ParameterInputViewModel">
+              <StackPanel Margin="0,10,0,0" Spacing="4">
+                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                <TextBox Text="{Binding Value}" IsVisible="{Binding IsInteger}" />
+                <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Value}"
+                          IsVisible="{Binding IsChoice}" HorizontalAlignment="Stretch" />
+                <ItemsControl ItemsSource="{Binding StrategyOptions}" IsVisible="{Binding IsStrategy}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:OptionToggleViewModel">
+                      <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2">
+                        <StackPanel>
+                          <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                          <TextBlock Classes="hint" Text="{Binding Description}" IsVisible="{Binding HasDescription}" />
+                        </StackPanel>
+                      </CheckBox>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="hint" Text="{Binding WorkEstimate}" />
+
+        <TextBlock Classes="h2" Text="2 · Threads" />
+        <CheckBox IsChecked="{Binding RunSingleThreaded}" Content="Single-threaded (1 thread)" />
+        <CheckBox IsChecked="{Binding RunMultiThreaded}" IsEnabled="{Binding CanMultiThread}">
+          <TextBlock Text="{Binding MultiThreadLabel}" />
+        </CheckBox>
+        <Grid ColumnDefinitions="Auto,*,Auto" IsEnabled="{Binding RunMultiThreaded}" Margin="28,0,0,0">
+          <TextBlock Text="2" VerticalAlignment="Center" Opacity="0.7" />
+          <Slider Grid.Column="1" Margin="10,0" Minimum="2" Maximum="{Binding MaxThreads}"
+                  Value="{Binding MultiThreadCount}" TickFrequency="1" IsSnapToTickEnabled="True"
+                  TickPlacement="BottomRight" />
+          <TextBlock Grid.Column="2" Text="{Binding MaxThreads}" VerticalAlignment="Center" Opacity="0.7" />
+        </Grid>
+        <TextBlock Classes="hint" Text="{Binding CoresText}" />
+
+        <TextBlock Classes="h2" Text="3 · Repetitions" />
+        <TextBox Text="{Binding Repetitions}" />
+        <TextBlock Classes="hint"
+                   Text="Run every combination this many times. Reports show the median, so one noisy run does not distort the comparison." />
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- ============ 4. Languages, run bar, live results ============ -->
+    <Grid Grid.Column="1" Grid.Row="0" Margin="4,4,10,6" RowDefinitions="Auto,Auto,*,Auto,Auto">
+      <DockPanel Grid.Row="0">
+        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Toolchains}" VerticalAlignment="Center">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Orientation="Horizontal" Spacing="6" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ToolchainViewModel">
+              <Button Command="{Binding AddConfigurationCommand}" ToolTip.Tip="Add another configuration for this language">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Ellipse Width="10" Height="10" Fill="{Binding Color}" />
+                  <TextBlock Text="{Binding AddLabel}" />
+                </StackPanel>
+              </Button>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <TextBlock Classes="h2" Text="4 · Languages, versions &amp; settings" Margin="0,4,0,4" VerticalAlignment="Center" />
+      </DockPanel>
+      <TextBlock Grid.Row="1" Classes="hint" Margin="0,0,0,6"
+                 Text="Tick every card you want in this test cycle. Change the version or a setting directly in a card; use Duplicate to compare two variants of the same language." />
+
+      <ScrollViewer Grid.Row="2">
+        <ItemsControl ItemsSource="{Binding Configurations}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:ConfigurationViewModel">
+              <Border Classes="card" Margin="0,0,0,8" Padding="0">
+                <Grid ColumnDefinitions="6,*">
+                  <Border Background="{Binding Color}" CornerRadius="8,0,0,8" />
+                  <StackPanel Grid.Column="1" Margin="12,10" Spacing="6">
+                    <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto">
+                      <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Text="{Binding LanguageName}" FontSize="15" FontWeight="SemiBold"
+                                 VerticalAlignment="Center" MinWidth="90" />
+                      <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="12,0,0,0">
+                        <TextBlock Text="Version" VerticalAlignment="Center" Opacity="0.75" />
+                        <ComboBox ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}"
+                                  MinWidth="230" MaxDropDownHeight="420">
+                          <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RuntimeVersionRowViewModel">
+                              <TextBlock Text="{Binding DisplayLabel}" />
+                            </DataTemplate>
+                          </ComboBox.ItemTemplate>
+                        </ComboBox>
+                      </StackPanel>
+                      <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6">
+                        <Button Content="Duplicate" Command="{Binding DuplicateCommand}" />
+                        <Button Content="Remove" Command="{Binding RemoveCommand}" />
+                      </StackPanel>
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Settings}">
+                      <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                          <WrapPanel />
+                        </ItemsPanelTemplate>
+                      </ItemsControl.ItemsPanel>
+                      <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:SettingInputViewModel">
+                          <StackPanel Margin="0,0,14,4" Spacing="2" ToolTip.Tip="{Binding Description}">
+                            <TextBlock Classes="hint" Text="{Binding Label}" />
+                            <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Value}" MinWidth="130" />
+                          </StackPanel>
+                        </DataTemplate>
+                      </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Classes="warning" Text="{Binding InstallHint}"
+                               IsVisible="{Binding InstallHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+
+      <!-- Run bar -->
+      <Border Grid.Row="3" Classes="card" Margin="0,6,0,0">
+        <Grid ColumnDefinitions="Auto,*">
+          <Panel>
+            <Button Classes="accent big" Command="{Binding RunCommand}" IsVisible="{Binding IsIdle}">
+              <TextBlock Text="▶  Run test cycle" />
+            </Button>
+            <Button Classes="danger big" Command="{Binding StopCommand}" IsVisible="{Binding IsRunning}">
+              <TextBlock Text="■  Stop" />
+            </Button>
+          </Panel>
+          <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center" Spacing="4">
+            <TextBlock Text="{Binding CycleSummary}" IsVisible="{Binding IsIdle}" TextWrapping="Wrap" />
+            <StackPanel IsVisible="{Binding IsRunning}" Spacing="4">
+              <TextBlock Text="{Binding StatusText}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+              <Grid ColumnDefinitions="*,Auto">
+                <ProgressBar Minimum="0" Maximum="100" Value="{Binding ProgressValue}"
+                             IsIndeterminate="{Binding IsProgressIndeterminate}" Height="8" />
+                <TextBlock Grid.Column="1" Text="{Binding QueueText}" Margin="10,0,0,0" VerticalAlignment="Center" />
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Live results of this cycle -->
+      <Border Grid.Row="4" Classes="card" Margin="0,8,0,0" IsVisible="{Binding HasLiveChart}" MaxHeight="260">
+        <DockPanel>
+          <DockPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+            <Button DockPanel.Dock="Right" Content="Open full report →" Command="{Binding OpenReportCommand}" />
+            <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
+                       Text="This cycle so far — time of the test (shorter bar = faster)" />
+          </DockPanel>
+          <ScrollViewer>
+            <ItemsControl ItemsSource="{Binding LiveChart.Rows, FallbackValue={x:Null}}"
+                          ItemTemplate="{StaticResource BarRowTemplate}" />
+          </ScrollViewer>
+        </DockPanel>
+      </Border>
+    </Grid>
+
+    <GridSplitter Grid.Row="1" Grid.ColumnSpan="2" ResizeDirection="Rows" />
+
+    <!-- Log -->
+    <Grid Grid.Row="2" Grid.ColumnSpan="2" RowDefinitions="Auto,*" Margin="10,0,10,8">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Clear log" Command="{Binding ClearLogCommand}" Padding="8,2" />
+        <TextBlock Text="Log" FontWeight="SemiBold" VerticalAlignment="Center" />
+      </DockPanel>
+      <TextBox Grid.Row="1" x:Name="LogBox" Classes="code" Text="{Binding LogText, Mode=OneWay}" Margin="0,4,0,0" />
+    </Grid>
+  </Grid>
+</UserControl>

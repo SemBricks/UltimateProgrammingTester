@@ -22,3 +22,6 @@ publish/
 *.pem
 secrets.json
 appsettings.*.local.json
+
+# Local tooling
+.claude/

@@ -1,0 +1,159 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:UltimateTests.App.ViewModels"
+             xmlns:rep="using:UltimateTests.Core.Reporting"
+             x:Class="UltimateTests.App.Views.ReportsView"
+             x:DataType="vm:ReportsViewModel">
+  <Grid ColumnDefinitions="300,*">
+    <!-- Cycle list -->
+    <DockPanel Margin="10,4,8,10">
+      <TextBlock DockPanel.Dock="Top" Classes="h2" Text="Test cycles" Margin="0,4,0,2" />
+      <TextBlock DockPanel.Dock="Top" Classes="hint" Margin="0,0,0,8"
+                 Text="Every click on “Run test cycle” creates one report." />
+      <Button DockPanel.Dock="Bottom" Content="Delete this report" Command="{Binding DeleteCycleCommand}"
+              IsEnabled="{Binding HasSelection}" Margin="0,8,0,0" />
+      <ListBox ItemsSource="{Binding Cycles}" SelectedItem="{Binding SelectedCycle}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="rep:CycleReport">
+            <StackPanel Margin="0,2">
+              <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+              <TextBlock Classes="hint" Text="{Binding Subtitle}" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+
+    <!-- Report -->
+    <Panel Grid.Column="1">
+      <StackPanel IsVisible="{Binding !HasSelection}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="6">
+        <TextBlock Classes="h1" Text="No reports yet" HorizontalAlignment="Center" />
+        <TextBlock Classes="hint" Text="Run a test cycle on the Run tab — the full report with graphs appears here." />
+      </StackPanel>
+
+      <ScrollViewer IsVisible="{Binding HasSelection}">
+        <StackPanel Margin="10,4,16,16" Spacing="12">
+          <!-- Header -->
+          <StackPanel Spacing="2">
+            <TextBlock Classes="h1" Text="{Binding SelectedCycle.Title, FallbackValue=''}" />
+            <TextBlock Classes="hint" Text="{Binding SelectedCycle.Subtitle, FallbackValue=''}" />
+            <TextBlock Classes="hint">
+              <Run Text="Parameters: " />
+              <Run Text="{Binding SelectedCycle.ParametersText, FallbackValue=''}" />
+            </TextBlock>
+            <TextBlock Classes="hint">
+              <Run Text="Machine: " />
+              <Run Text="{Binding SelectedCycle.Machine, FallbackValue='unknown'}" />
+            </TextBlock>
+          </StackPanel>
+
+          <!-- What matters most -->
+          <Border Classes="card">
+            <StackPanel Spacing="6">
+              <TextBlock FontWeight="SemiBold" Text="What matters most to you? The report is ranked by this." />
+              <ListBox ItemsSource="{Binding MetricChoices}" SelectedItem="{Binding SelectedMetric}" Background="Transparent">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="rep:MetricInfo">
+                    <TextBlock Text="{Binding ShortTitle}" Margin="6,2" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Classes="hint" Text="{Binding SelectedMetric.Explanation}" />
+            </StackPanel>
+          </Border>
+
+          <!-- Findings -->
+          <Border Classes="card">
+            <StackPanel Spacing="6">
+              <TextBlock FontWeight="SemiBold" FontSize="15" Text="Findings" />
+              <ItemsControl ItemsSource="{Binding Insights}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <Grid ColumnDefinitions="18,*" Margin="0,3">
+                      <TextBlock Text="•" />
+                      <TextBlock Grid.Column="1" Text="{Binding}" TextWrapping="Wrap" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <!-- Winners -->
+          <ItemsControl ItemsSource="{Binding Winners}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:WinnerCardViewModel">
+                <Border Classes="card" Margin="0,0,10,10" Padding="0" Width="250">
+                  <Grid ColumnDefinitions="6,*">
+                    <Border Background="{Binding Brush}" CornerRadius="8,0,0,8" />
+                    <StackPanel Grid.Column="1" Margin="12,10" Spacing="2">
+                      <TextBlock Classes="hint" Text="{Binding Title}" />
+                      <TextBlock Text="{Binding Winner}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                      <TextBlock Text="{Binding Value}" />
+                    </StackPanel>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Charts -->
+          <ItemsControl ItemsSource="{Binding Charts}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:ChartViewModel">
+                <Border Classes="card" Margin="0,0,0,12">
+                  <StackPanel Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="15" />
+                      <TextBlock Text="★ most important" IsVisible="{Binding IsPrimary}" Foreground="#E0A030" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Classes="hint" Text="{Binding Explanation}" Margin="0,0,0,6" />
+                    <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource BarRowTemplate}" />
+                  </StackPanel>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Every run -->
+          <Border Classes="card">
+            <StackPanel Spacing="6">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Export this report as CSV…" Click="OnExportCsvClick" />
+                <TextBlock FontWeight="SemiBold" FontSize="15" Text="Every run in this cycle" VerticalAlignment="Center" />
+              </DockPanel>
+              <DataGrid ItemsSource="{Binding Runs}" IsReadOnly="True" AutoGenerateColumns="False" MaxHeight="420"
+                        CanUserSortColumns="True" CanUserResizeColumns="True" GridLinesVisibility="Horizontal">
+                <DataGrid.Columns>
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Configuration" Binding="{Binding Configuration}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Strategy" Binding="{Binding Strategy}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Threads" Binding="{Binding Threads}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Status" Binding="{Binding Status}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Time (ms)" Binding="{Binding ElapsedMs, StringFormat='{}{0:N1}'}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="CPU (ms)" Binding="{Binding CpuTimeMs, StringFormat='{}{0:N0}'}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Cores busy" Binding="{Binding CoresUsed, StringFormat='{}{0:N1}'}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Total (ms)" Binding="{Binding ProcessWallMs, StringFormat='{}{0:N0}'}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Peak mem (MB)" Binding="{Binding PeakMemoryMb, StringFormat='{}{0:N1}'}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Leaked (B)" Binding="{Binding LeakedBytes, StringFormat='{}{0:N0}'}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Allocated (B)" Binding="{Binding AllocatedBytes, StringFormat='{}{0:N0}'}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Runtime" Binding="{Binding Runtime}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Error" Binding="{Binding Error}" />
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </Panel>
+  </Grid>
+</UserControl>

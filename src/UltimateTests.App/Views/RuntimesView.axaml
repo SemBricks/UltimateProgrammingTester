@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:UltimateTests.App.ViewModels"
+             x:Class="UltimateTests.App.Views.RuntimesView"
+             x:DataType="vm:MainViewModel">
+  <ScrollViewer>
+    <StackPanel Margin="10,4,16,10" Spacing="12">
+      <TextBlock Classes="hint">
+        <Run Text="Runtimes are downloaded only from the official vendors, verified against their published checksums and kept privately in: " />
+        <Run Text="{Binding DataFolder}" FontWeight="SemiBold" />
+      </TextBlock>
+      <ItemsControl ItemsSource="{Binding Toolchains}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate x:DataType="vm:ToolchainViewModel">
+            <Border Classes="card" Margin="0,0,0,12" Padding="0">
+              <Grid ColumnDefinitions="6,*">
+                <Border Background="{Binding Color}" CornerRadius="8,0,0,8" />
+                <StackPanel Grid.Column="1" Margin="14,12" Spacing="8">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Classes="h2" Text="{Binding DisplayName}" Margin="0" VerticalAlignment="Center" />
+                    <Button Content="Refresh list" Command="{Binding RefreshCommand}" />
+                    <Button Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" />
+                    <ProgressBar IsIndeterminate="True" Width="120" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
+                  </StackPanel>
+                  <TextBlock Classes="hint" Text="{Binding Notes}" />
+                  <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
+                  <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding SupportsCustomVersions}">
+                    <TextBlock Text="Other version:" VerticalAlignment="Center" />
+                    <TextBox Text="{Binding CustomVersion}" Width="200" />
+                    <Button Content="Install" Command="{Binding InstallCustomCommand}" />
+                  </StackPanel>
+                  <ItemsControl ItemsSource="{Binding Versions}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:RuntimeVersionRowViewModel">
+                        <Grid ColumnDefinitions="260,*,Auto" Margin="0,2">
+                          <TextBlock Text="{Binding DisplayLabel}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Classes="hint" Text="{Binding Notes}" VerticalAlignment="Center" />
+                          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
+                            <Button Content="Install" Command="{Binding InstallCommand}" IsVisible="{Binding !IsInstalled}" MinWidth="90" />
+                            <Button Content="Remove" Command="{Binding UninstallCommand}" IsVisible="{Binding IsInstalled}" MinWidth="90" />
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

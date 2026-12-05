@@ -7,13 +7,7 @@ namespace UltimateTests.App.Views;
 
 public sealed partial class MainWindow : Window
 {
-    public MainWindow()
-    {
-        InitializeComponent();
-
-        // Keep the log scrolled to the newest line.
-        LogBox.TextChanged += (_, _) => LogBox.CaretIndex = LogBox.Text?.Length ?? 0;
-    }
+    public MainWindow() => InitializeComponent();
 
     private async void OnExportCsvClick(object? sender, RoutedEventArgs e)
     {

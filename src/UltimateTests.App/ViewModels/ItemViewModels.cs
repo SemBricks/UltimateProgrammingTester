@@ -1,22 +1,73 @@
 using System.Collections.ObjectModel;
-using System.Globalization;
+using Avalonia.Media;
 using UltimateTests.Core.Model;
-using UltimateTests.Core.Toolchains;
+using UltimateTests.Core.Reporting;
 
 namespace UltimateTests.App.ViewModels;
 
-public sealed class ParameterInputViewModel(BenchmarkParameter definition, Action changed) : ViewModelBase
+/// <summary>Consistent colour per language across all charts.</summary>
+public static class LanguageColors
 {
-    private string _value = definition.Default;
+    public static IBrush For(string languageId) => languageId switch
+    {
+        "csharp" => new SolidColorBrush(Color.Parse("#A179DC")),
+        "rust" => new SolidColorBrush(Color.Parse("#E5703A")),
+        "java" => new SolidColorBrush(Color.Parse("#4E8CC2")),
+        "go" => new SolidColorBrush(Color.Parse("#00ADD8")),
+        _ => new SolidColorBrush(Color.Parse("#8A8A8A")),
+    };
+}
 
-    public BenchmarkParameter Definition { get; } = definition;
+public sealed class OptionToggleViewModel(string name, string? description, bool isChecked, Action changed) : ViewModelBase
+{
+    private bool _isChecked = isChecked;
+
+    public string Name { get; } = name;
+    public string? Description { get; } = description;
+    public bool HasDescription => !string.IsNullOrWhiteSpace(Description);
+
+    public bool IsChecked
+    {
+        get => _isChecked;
+        set
+        {
+            if (SetField(ref _isChecked, value))
+            {
+                changed();
+            }
+        }
+    }
+}
+
+public sealed class ParameterInputViewModel : ViewModelBase
+{
+    private readonly Action _changed;
+    private string _value;
+
+    public ParameterInputViewModel(BenchmarkParameter definition, bool isStrategy, Action changed)
+    {
+        Definition = definition;
+        IsStrategy = isStrategy;
+        _changed = changed;
+        _value = definition.Default;
+        StrategyOptions = isStrategy
+            ? (definition.Options ?? []).Select(o => new OptionToggleViewModel(
+                o, definition.OptionDescriptions?.GetValueOrDefault(o), o == definition.Default, changed)).ToList()
+            : [];
+    }
+
+    public BenchmarkParameter Definition { get; }
     public string Key => Definition.Key;
     public string Label => Definition.Label;
     public string? Description => Definition.Description;
     public bool HasDescription => !string.IsNullOrWhiteSpace(Definition.Description);
-    public bool IsChoice => Definition.IsChoice;
+    public bool IsStrategy { get; }
+    public bool IsChoice => Definition.IsChoice && !IsStrategy;
     public bool IsInteger => !Definition.IsChoice;
     public IReadOnlyList<string> Options => Definition.Options ?? [];
+    public IReadOnlyList<OptionToggleViewModel> StrategyOptions { get; }
+
+    public IReadOnlyList<string> SelectedStrategies => StrategyOptions.Where(o => o.IsChecked).Select(o => o.Name).ToList();
 
     public string Value
     {
@@ -25,60 +76,97 @@ public sealed class ParameterInputViewModel(BenchmarkParameter definition, Actio
         {
             if (SetField(ref _value, value ?? string.Empty))
             {
-                changed();
+                _changed();
             }
         }
     }
 }
 
-public sealed class SettingInputViewModel(SettingDefinition definition) : ViewModelBase
+public sealed class SettingInputViewModel(SettingDefinition definition, string value, Action<SettingInputViewModel> changed) : ViewModelBase
 {
-    private string _value = definition.Default;
+    private string _value = value;
 
     public SettingDefinition Definition { get; } = definition;
     public string Label => Definition.Label;
     public string Description => Definition.Description;
     public IReadOnlyList<string> Options => Definition.Options;
+    public bool IsDefault => Value == Definition.Default;
 
     public string Value
     {
         get => _value;
-        set => SetField(ref _value, value ?? Definition.Default);
+        set
+        {
+            if (SetField(ref _value, value ?? Definition.Default))
+            {
+                changed(this);
+            }
+        }
     }
 }
 
+/// <summary>An editable language + version + settings card on the Run tab.</summary>
 public sealed class ConfigurationViewModel : ViewModelBase
 {
     private readonly Action _changed;
+    private RuntimeVersionRowViewModel? _selectedVersion;
 
-    public ConfigurationViewModel(BenchmarkConfiguration model, IToolchain toolchain, Action changed, Action<ConfigurationViewModel> remove)
+    public ConfigurationViewModel(
+        BenchmarkConfiguration model,
+        ToolchainViewModel toolchain,
+        Action changed,
+        Action<ConfigurationViewModel> remove,
+        Action<ConfigurationViewModel> duplicate)
     {
         Model = model;
         Toolchain = toolchain;
         _changed = changed;
+        _selectedVersion = toolchain.GetOrAdd(model.Version);
+        Settings = new ObservableCollection<SettingInputViewModel>(toolchain.Toolchain.Settings.Select(s =>
+            new SettingInputViewModel(s, model.Settings.GetValueOrDefault(s.Key, s.Default), OnSettingChanged)));
         RemoveCommand = new RelayCommand(() => remove(this));
+        DuplicateCommand = new RelayCommand(() => duplicate(this));
+        toolchain.InstalledChanged += () => OnPropertyChanged(nameof(InstallHint));
     }
 
     public BenchmarkConfiguration Model { get; }
-    public IToolchain Toolchain { get; }
+    public ToolchainViewModel Toolchain { get; }
+    public ObservableCollection<SettingInputViewModel> Settings { get; }
+    public ObservableCollection<RuntimeVersionRowViewModel> Versions => Toolchain.Versions;
     public RelayCommand RemoveCommand { get; }
+    public RelayCommand DuplicateCommand { get; }
+    public IBrush Color => LanguageColors.For(Model.Language);
+    public string LanguageName => Toolchain.DisplayName;
 
-    public string Title => $"{Toolchain.DisplayName} {Model.Version}";
-
-    /// <summary>Only settings that differ from the defaults, to keep the list readable.</summary>
-    public string Details
+    public RuntimeVersionRowViewModel? SelectedVersion
     {
-        get
+        get => _selectedVersion;
+        set
         {
-            var changed = Toolchain.Settings
-                .Where(s => Model.Settings.TryGetValue(s.Key, out var v) && v != s.Default)
-                .Select(s => $"{s.Label}: {Model.Settings[s.Key]}")
-                .ToList();
-            return changed.Count == 0 ? "default settings" : string.Join(" · ", changed);
+            if (value is not null && SetField(ref _selectedVersion, value))
+            {
+                Model.Version = value.Version;
+                OnPropertyChanged(nameof(Name));
+                OnPropertyChanged(nameof(InstallHint));
+                _changed();
+            }
         }
     }
 
-    public string Name => $"{Title} ({Details})";
+    /// <summary>Name used in results and reports, e.g. "Rust stable [LTO: fat]".</summary>
+    public string Name
+    {
+        get
+        {
+            var changed = Settings.Where(s => !s.IsDefault).Select(s => $"{s.Label}: {s.Value}").ToList();
+            var name = $"{LanguageName} {Model.Version}";
+            return changed.Count == 0 ? name : $"{name} [{string.Join(", ", changed)}]";
+        }
+    }
+
+    public string InstallHint => Toolchain.Toolchain.IsInstalled(Model.Version)
+        ? string.Empty
+        : "Not installed yet — it will be downloaded automatically on the first run.";
 
     public bool IsSelected
     {
@@ -92,6 +180,13 @@ public sealed class ConfigurationViewModel : ViewModelBase
                 _changed();
             }
         }
+    }
+
+    private void OnSettingChanged(SettingInputViewModel setting)
+    {
+        Model.Settings[setting.Definition.Key] = setting.Value;
+        OnPropertyChanged(nameof(Name));
+        _changed();
     }
 }
 
@@ -145,9 +240,10 @@ public sealed class RuntimeVersionRowViewModel : ViewModelBase
         }
     }
 
-    public string DisplayLabel => IsInstalled ? $"{Label}  ✓ installed" : Label;
+    public string DisplayLabel => IsInstalled ? $"{Label}  ✓" : Label;
 }
 
+/// <summary>One run in a table.</summary>
 public sealed class ResultRowViewModel(RunResult result)
 {
     public RunResult Result { get; } = result;
@@ -155,33 +251,89 @@ public sealed class ResultRowViewModel(RunResult result)
     public string Benchmark => Result.BenchmarkName;
     public string Language => Result.LanguageName;
     public string Version => Result.Version;
+    public string Configuration => Result.ConfigurationName;
     public string Settings => Result.SettingsText;
     public string Parameters => Result.ParametersText;
+    public string? Strategy => Result.Strategy;
     public int Threads => Result.Threads;
     public string Status => Result.Status.ToString();
     public double? ElapsedMs => Result.ElapsedMs;
+    public double? CpuTimeMs => Result.CpuTimeMs;
+    public double? CoresUsed => Result.CoresUsed;
     public double? ProcessWallMs => Result.ProcessWallMs;
-    public double? PeakMemoryMb => Result.PeakMemoryBytes / 1048576.0;
-    public double? HostPeakMemoryMb => Result.HostPeakMemoryBytes / 1048576.0;
+    public double? PeakMemoryMb => (Result.PeakMemoryBytes ?? Result.HostPeakMemoryBytes) / 1048576.0;
     public long? LeakedBytes => Result.LeakedBytes;
     public long? AllocatedBytes => Result.AllocatedBytes;
     public string? Runtime => Result.Runtime;
     public string? Error => Result.Error;
 }
 
-/// <summary>One bar in the "this batch" comparison.</summary>
-public sealed class ComparisonRowViewModel(string label, RunResult result, double fraction, string relative)
+/// <summary>One bar in a chart.</summary>
+public sealed class BarRowViewModel(string label, string valueText, double barValue, IBrush brush, string relative, string? range, bool isBest)
 {
     public string Label { get; } = label;
-    public RunResult Result { get; } = result;
-    public double BarValue { get; } = fraction * 100;
+    public string ValueText { get; } = valueText;
+    public double BarValue { get; } = barValue;
+    public IBrush Brush { get; } = brush;
     public string Relative { get; } = relative;
-    public bool Succeeded => Result.Status == RunStatus.Succeeded;
+    public string? Range { get; } = range;
+    public bool HasRange => !string.IsNullOrEmpty(Range);
+    public bool IsBest { get; } = isBest;
+    public string Tooltip => HasRange ? $"{Label}\n{ValueText} (median), range {Range}" : $"{Label}\n{ValueText}";
+}
 
-    public string Summary => Succeeded
-        ? string.Create(CultureInfo.CurrentCulture,
-            $"{Result.ElapsedMs:N1} ms · peak {Result.PeakMemoryBytes / 1048576.0:N1} MB · leaked {Result.LeakedBytes:N0} B")
-        : $"{Result.Status}: {Result.Error}";
+/// <summary>A bar chart for one metric.</summary>
+public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewModel> rows, bool isPrimary)
+{
+    public MetricInfo Metric { get; } = metric;
+    public string Title => Metric.Title;
+    public string Explanation => Metric.Explanation;
+    public IReadOnlyList<BarRowViewModel> Rows { get; } = rows;
+    public bool IsPrimary { get; } = isPrimary;
+    public bool HasData => Rows.Count > 0;
+
+    /// <summary>Builds bars from report groups, best first. Longer bar = worse.</summary>
+    public static ChartViewModel Build(CycleReport report, MetricInfo metric, bool isPrimary)
+    {
+        var ranked = report.Ranked(metric).Where(g => g.Median(metric) is not null).ToList();
+        if (ranked.Count == 0)
+        {
+            return new ChartViewModel(metric, [], isPrimary);
+        }
+
+        var best = ranked[0].Median(metric)!.Value;
+        var max = Math.Max(ranked.Max(g => Math.Max(0, g.Median(metric)!.Value)), 1e-9);
+        var rows = ranked.Select((g, index) =>
+        {
+            var value = g.Median(metric)!.Value;
+            string relative;
+            if (index == 0)
+            {
+                relative = "best";
+            }
+            else if (best > 0)
+            {
+                relative = $"{Metrics.FormatRatio(value / best)} worse";
+            }
+            else
+            {
+                relative = $"+{metric.Format(value - best)}";
+            }
+
+            var range = g.Range(metric) is { } r ? $"{metric.Format(r.Min)} – {metric.Format(r.Max)}" : null;
+            return new BarRowViewModel(g.Label, metric.Format(value), Math.Max(0, value) / max * 100, LanguageColors.For(g.Language), relative, range, index == 0);
+        }).ToList();
+        return new ChartViewModel(metric, rows, isPrimary);
+    }
+}
+
+/// <summary>"Winner" tile at the top of a report.</summary>
+public sealed class WinnerCardViewModel(string title, string winner, string value, IBrush brush)
+{
+    public string Title { get; } = title;
+    public string Winner { get; } = winner;
+    public string Value { get; } = value;
+    public IBrush Brush { get; } = brush;
 }
 
 public static class CollectionExtensions

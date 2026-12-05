@@ -6,6 +6,7 @@ using Avalonia.Threading;
 using UltimateTests.Core;
 using UltimateTests.Core.Infrastructure;
 using UltimateTests.Core.Model;
+using UltimateTests.Core.Reporting;
 using UltimateTests.Core.Running;
 using UltimateTests.Core.Storage;
 using UltimateTests.Core.Toolchains;
@@ -14,6 +15,9 @@ namespace UltimateTests.App.ViewModels;
 
 public sealed class MainViewModel : ViewModelBase
 {
+    public const int RunTab = 0;
+    public const int ReportsTab = 1;
+
     private const int MaxLogChars = 300_000;
 
     private readonly AppPaths _paths;
@@ -26,19 +30,22 @@ public sealed class MainViewModel : ViewModelBase
     private readonly DispatcherTimer _logTimer;
     private bool _logDirty;
     private CancellationTokenSource? _runCts;
+    private Guid? _lastCycleId;
 
     private BenchmarkDefinition? _selectedBenchmark;
     private bool _runSingleThreaded = true;
     private bool _runMultiThreaded = true;
+    private double _multiThreadCount;
     private string _repetitions = "1";
     private string _workEstimate = string.Empty;
-    private ToolchainViewModel? _newConfigToolchain;
-    private RuntimeVersionRowViewModel? _newConfigVersion;
+    private string _cycleSummary = string.Empty;
     private bool _isRunning;
     private string _statusText = "Ready";
     private double _progressValue;
     private bool _isProgressIndeterminate;
     private string _queueText = string.Empty;
+    private int _selectedTabIndex;
+    private ChartViewModel? _liveChart;
 
     public MainViewModel(AppPaths paths, ToolchainRegistry registry)
     {
@@ -47,14 +54,27 @@ public sealed class MainViewModel : ViewModelBase
         _runner = new BenchmarkRunner(registry);
         _resultStore = new JsonFileStore<RunResult>(paths.ResultsFile);
         _configurationStore = new JsonFileStore<BenchmarkConfiguration>(paths.ConfigurationsFile);
+        _multiThreadCount = MaxThreads;
 
         Benchmarks = BenchmarkCatalog.Load(paths.BenchmarksRoot);
-        Toolchains = registry.All.Select(t => new ToolchainViewModel(t, AppendLog, OnInstalledRuntimesChanged)).ToList();
+        Toolchains = registry.All.Select(t => new ToolchainViewModel(t, AppendLog, () => { })).ToList();
+        foreach (var toolchain in Toolchains)
+        {
+            var captured = toolchain;
+            toolchain.AddConfigurationCommand = new RelayCommand(() => AddConfiguration(captured));
+        }
+
+        Reports = new ReportsViewModel(DeleteCycle);
+        Code = new CodeViewModel(Benchmarks, Configurations, () => _allResults, AppendLog);
 
         RunCommand = new AsyncRelayCommand(RunSelectedAsync, () => !IsRunning, ex => AppendLog("Unexpected error: " + ex));
-        CancelCommand = new RelayCommand(() => _runCts?.Cancel(), () => IsRunning);
-        AddConfigurationCommand = new RelayCommand(AddConfiguration);
+        StopCommand = new RelayCommand(() => _runCts?.Cancel(), () => IsRunning);
         ClearResultsCommand = new RelayCommand(ClearResults, () => !IsRunning);
+        OpenReportCommand = new RelayCommand(() =>
+        {
+            Reports.Reload(_allResults, _lastCycleId);
+            SelectedTabIndex = ReportsTab;
+        });
         ClearLogCommand = new RelayCommand(() =>
         {
             lock (_log)
@@ -66,27 +86,29 @@ public sealed class MainViewModel : ViewModelBase
 
         _logTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(200), DispatcherPriority.Background, (_, _) => FlushLog());
         _logTimer.Start();
+        Configurations.CollectionChanged += (_, _) => UpdateCycleSummary();
     }
 
-    // ---------------------------------------------------------------- setup
+    // ---------------------------------------------------------------- collections & sub view models
 
     public IReadOnlyList<BenchmarkDefinition> Benchmarks { get; }
     public ObservableCollection<ParameterInputViewModel> Parameters { get; } = [];
     public IReadOnlyList<ToolchainViewModel> Toolchains { get; }
     public ObservableCollection<ConfigurationViewModel> Configurations { get; } = [];
-    public ObservableCollection<SettingInputViewModel> NewConfigSettings { get; } = [];
     public ObservableCollection<ResultRowViewModel> Results { get; } = [];
-    public ObservableCollection<ComparisonRowViewModel> Comparison { get; } = [];
+    public ReportsViewModel Reports { get; }
+    public CodeViewModel Code { get; }
 
     public AsyncRelayCommand RunCommand { get; }
-    public RelayCommand CancelCommand { get; }
-    public RelayCommand AddConfigurationCommand { get; }
+    public RelayCommand StopCommand { get; }
     public RelayCommand ClearResultsCommand { get; }
     public RelayCommand ClearLogCommand { get; }
+    public RelayCommand OpenReportCommand { get; }
 
     public string DataFolder => _paths.DataRoot;
-    public int MultiThreadCount => BenchmarkRunner.DefaultMultiThreadCount;
-    public string MultiThreadLabel => $"Multi-threaded ({MultiThreadCount} threads = {Environment.ProcessorCount} cores − 1)";
+    public string Machine => MachineInfo.Description;
+
+    // ---------------------------------------------------------------- test setup
 
     public BenchmarkDefinition? SelectedBenchmark
     {
@@ -95,8 +117,9 @@ public sealed class MainViewModel : ViewModelBase
         {
             if (SetField(ref _selectedBenchmark, value))
             {
-                Parameters.ReplaceAll(value?.Parameters.Select(p => new ParameterInputViewModel(p, UpdateWorkEstimate)) ?? []);
-                UpdateWorkEstimate();
+                Parameters.ReplaceAll(value?.Parameters.Select(p => new ParameterInputViewModel(p, p.Key == value.StrategyParameter, OnSetupChanged)) ?? []);
+                OnSetupChanged();
+                Code.Benchmark = value;
             }
         }
     }
@@ -104,19 +127,58 @@ public sealed class MainViewModel : ViewModelBase
     public bool RunSingleThreaded
     {
         get => _runSingleThreaded;
-        set => SetField(ref _runSingleThreaded, value);
+        set
+        {
+            if (SetField(ref _runSingleThreaded, value))
+            {
+                OnSetupChanged();
+            }
+        }
     }
 
     public bool RunMultiThreaded
     {
         get => _runMultiThreaded;
-        set => SetField(ref _runMultiThreaded, value);
+        set
+        {
+            if (SetField(ref _runMultiThreaded, value))
+            {
+                OnSetupChanged();
+            }
+        }
     }
+
+    /// <summary>Upper bound for the thread slider: all cores but one, so the machine stays usable.</summary>
+    public int MaxThreads => Math.Max(2, Environment.ProcessorCount - 1);
+    public bool CanMultiThread => Environment.ProcessorCount >= 3;
+    public string CoresText => $"This computer has {Environment.ProcessorCount} logical cores. Up to {MaxThreads} threads can be used so one core stays free for the app and the system.";
+
+    public double MultiThreadCount
+    {
+        get => _multiThreadCount;
+        set
+        {
+            var rounded = Math.Clamp(Math.Round(value), 2, MaxThreads);
+            if (SetField(ref _multiThreadCount, rounded))
+            {
+                OnPropertyChanged(nameof(MultiThreadLabel));
+                OnSetupChanged();
+            }
+        }
+    }
+
+    public string MultiThreadLabel => $"Multi-threaded: {(int)MultiThreadCount} threads";
 
     public string Repetitions
     {
         get => _repetitions;
-        set => SetField(ref _repetitions, value ?? string.Empty);
+        set
+        {
+            if (SetField(ref _repetitions, value ?? string.Empty))
+            {
+                OnSetupChanged();
+            }
+        }
     }
 
     public string WorkEstimate
@@ -125,23 +187,10 @@ public sealed class MainViewModel : ViewModelBase
         private set => SetField(ref _workEstimate, value);
     }
 
-    public ToolchainViewModel? NewConfigToolchain
+    public string CycleSummary
     {
-        get => _newConfigToolchain;
-        set
-        {
-            if (SetField(ref _newConfigToolchain, value))
-            {
-                NewConfigSettings.ReplaceAll(value?.Toolchain.Settings.Select(s => new SettingInputViewModel(s)) ?? []);
-                NewConfigVersion = value?.Find(value.Toolchain.DefaultVersion) ?? value?.Versions.FirstOrDefault();
-            }
-        }
-    }
-
-    public RuntimeVersionRowViewModel? NewConfigVersion
-    {
-        get => _newConfigVersion;
-        set => SetField(ref _newConfigVersion, value);
+        get => _cycleSummary;
+        private set => SetField(ref _cycleSummary, value);
     }
 
     // ---------------------------------------------------------------- execution state
@@ -153,12 +202,15 @@ public sealed class MainViewModel : ViewModelBase
         {
             if (SetField(ref _isRunning, value))
             {
+                OnPropertyChanged(nameof(IsIdle));
                 RunCommand.NotifyCanExecuteChanged();
-                CancelCommand.NotifyCanExecuteChanged();
+                StopCommand.NotifyCanExecuteChanged();
                 ClearResultsCommand.NotifyCanExecuteChanged();
             }
         }
     }
+
+    public bool IsIdle => !IsRunning;
 
     public string StatusText
     {
@@ -184,6 +236,27 @@ public sealed class MainViewModel : ViewModelBase
         private set => SetField(ref _queueText, value);
     }
 
+    public int SelectedTabIndex
+    {
+        get => _selectedTabIndex;
+        set => SetField(ref _selectedTabIndex, value);
+    }
+
+    /// <summary>Speed chart of the cycle that is running / just ran.</summary>
+    public ChartViewModel? LiveChart
+    {
+        get => _liveChart;
+        private set
+        {
+            if (SetField(ref _liveChart, value))
+            {
+                OnPropertyChanged(nameof(HasLiveChart));
+            }
+        }
+    }
+
+    public bool HasLiveChart => LiveChart?.HasData == true;
+
     public string LogText
     {
         get
@@ -199,10 +272,7 @@ public sealed class MainViewModel : ViewModelBase
 
     public void Initialize()
     {
-        SelectedBenchmark = Benchmarks.FirstOrDefault();
-        NewConfigToolchain = Toolchains.FirstOrDefault();
-
-        var saved = SafeLoad(_configurationStore);
+        var saved = SafeLoad(_configurationStore).Where(c => _registry.All.Any(t => t.Id == c.Language)).ToList();
         if (saved.Count == 0)
         {
             saved = _registry.All.Select(t => new BenchmarkConfiguration
@@ -215,24 +285,38 @@ public sealed class MainViewModel : ViewModelBase
 
         foreach (var model in saved)
         {
-            if (_registry.All.Any(t => t.Id == model.Language))
+            // Older saves may miss settings that were added later.
+            var toolchain = _registry.Get(model.Language);
+            model.Settings = toolchain.NormalizeSettings(model.Settings
+                .Where(kv => toolchain.Settings.Any(s => s.Key == kv.Key && s.Options.Contains(kv.Value)))
+                .ToDictionary(kv => kv.Key, kv => kv.Value));
+            Configurations.Add(CreateConfigurationViewModel(model));
+        }
+
+        // Make sure every language is present at least once (e.g. after new languages were added).
+        foreach (var toolchain in _registry.All.Where(t => Configurations.All(c => c.Model.Language != t.Id)))
+        {
+            Configurations.Add(CreateConfigurationViewModel(new BenchmarkConfiguration
             {
-                Configurations.Add(CreateConfigurationViewModel(model));
-            }
+                Language = toolchain.Id,
+                Version = toolchain.DefaultVersion,
+                Settings = toolchain.NormalizeSettings(null),
+            }));
         }
 
         SaveConfigurations();
+        SelectedBenchmark = Benchmarks.FirstOrDefault();
+        Code.SelectDefaults(Configurations);
 
         _allResults.AddRange(SafeLoad(_resultStore));
-        foreach (var result in _allResults.OrderByDescending(r => r.StartedAt))
-        {
-            Results.Add(new ResultRowViewModel(result));
-        }
+        Results.ReplaceAll(_allResults.OrderByDescending(r => r.StartedAt).Select(r => new ResultRowViewModel(r)));
+        Reports.Reload(_allResults);
 
         AppendLog($"Data folder: {_paths.DataRoot}");
+        AppendLog($"Machine: {Machine}");
         if (Benchmarks.Count == 0)
         {
-            AppendLog($"No benchmarks found in {_paths.BenchmarksRoot}.");
+            AppendLog($"No tests found in {_paths.BenchmarksRoot}.");
         }
 
         foreach (var toolchain in Toolchains)
@@ -263,39 +347,32 @@ public sealed class MainViewModel : ViewModelBase
     // ---------------------------------------------------------------- configurations
 
     private ConfigurationViewModel CreateConfigurationViewModel(BenchmarkConfiguration model) =>
-        new(model, _registry.Get(model.Language), SaveConfigurations, RemoveConfiguration);
+        new(model, Toolchains.First(t => t.Id == model.Language), OnConfigurationChanged, RemoveConfiguration, DuplicateConfiguration);
 
-    private void AddConfiguration()
+    private void AddConfiguration(ToolchainViewModel toolchain)
     {
-        if (NewConfigToolchain is null || NewConfigVersion is null)
+        var configuration = CreateConfigurationViewModel(new BenchmarkConfiguration
         {
-            StatusText = "Choose a language and a version first.";
-            return;
-        }
-
-        var settings = NewConfigSettings.ToDictionary(s => s.Definition.Key, s => s.Value);
-        var model = new BenchmarkConfiguration
-        {
-            Language = NewConfigToolchain.Toolchain.Id,
-            Version = NewConfigVersion.Version,
-            Settings = NewConfigToolchain.Toolchain.NormalizeSettings(settings),
-        };
-
-        var duplicate = Configurations.FirstOrDefault(c =>
-            c.Model.Language == model.Language && c.Model.Version == model.Version &&
-            c.Model.Settings.OrderBy(kv => kv.Key).SequenceEqual(model.Settings.OrderBy(kv => kv.Key)));
-        if (duplicate is not null)
-        {
-            duplicate.IsSelected = true;
-            StatusText = $"{duplicate.Name} already exists — selected it.";
-            return;
-        }
-
-        Configurations.Add(CreateConfigurationViewModel(model));
+            Language = toolchain.Id,
+            Version = toolchain.Toolchain.DefaultVersion,
+            Settings = toolchain.Toolchain.NormalizeSettings(null),
+        });
+        Configurations.Add(configuration);
         SaveConfigurations();
-        StatusText = NewConfigVersion.IsInstalled
-            ? "Configuration added."
-            : $"Configuration added. {NewConfigToolchain.DisplayName} {model.Version} will be installed automatically on the first run.";
+        StatusText = $"Added {configuration.Name} — choose its version and settings in the new card at the bottom of the list.";
+    }
+
+    private void DuplicateConfiguration(ConfigurationViewModel source)
+    {
+        var copy = CreateConfigurationViewModel(new BenchmarkConfiguration
+        {
+            Language = source.Model.Language,
+            Version = source.Model.Version,
+            Settings = new Dictionary<string, string>(source.Model.Settings),
+        });
+        Configurations.Insert(Configurations.IndexOf(source) + 1, copy);
+        SaveConfigurations();
+        StatusText = "Duplicated — change the version or a setting in the copy to compare them.";
     }
 
     private void RemoveConfiguration(ConfigurationViewModel configuration)
@@ -304,9 +381,22 @@ public sealed class MainViewModel : ViewModelBase
         SaveConfigurations();
     }
 
+    private void OnConfigurationChanged()
+    {
+        SaveConfigurations();
+        UpdateCycleSummary();
+    }
+
     private void SaveConfigurations()
     {
-        var snapshot = Configurations.Select(c => c.Model).ToList();
+        var snapshot = Configurations.Select(c => new BenchmarkConfiguration
+        {
+            Id = c.Model.Id,
+            Language = c.Model.Language,
+            Version = c.Model.Version,
+            Settings = new Dictionary<string, string>(c.Model.Settings),
+            Enabled = c.Model.Enabled,
+        }).ToList();
         _ = Task.Run(() =>
         {
             try
@@ -320,37 +410,38 @@ public sealed class MainViewModel : ViewModelBase
         });
     }
 
-    private void OnInstalledRuntimesChanged()
-    {
-        // The version picker rows update themselves; nothing else depends on installed runtimes.
-    }
-
     // ---------------------------------------------------------------- running
 
-    private async Task RunSelectedAsync()
+    private sealed record Plan(List<RunRequest> Requests, string? Error);
+
+    private Plan BuildPlan(Guid cycleId, DateTimeOffset cycleStart)
     {
         var benchmark = SelectedBenchmark;
         if (benchmark is null)
         {
-            StatusText = "No benchmark selected.";
-            return;
+            return new Plan([], "Choose a test first.");
         }
 
-        Dictionary<string, string> parameters;
+        var strategyInput = Parameters.FirstOrDefault(p => p.IsStrategy);
+        var strategies = strategyInput?.SelectedStrategies ?? [];
+        if (strategyInput is not null && strategies.Count == 0)
+        {
+            return new Plan([], "Tick at least one strategy.");
+        }
+
+        Dictionary<string, string> baseParameters;
         try
         {
-            parameters = benchmark.NormalizeParameters(Parameters.ToDictionary(p => p.Key, p => p.Value));
+            baseParameters = benchmark.NormalizeParameters(Parameters.Where(p => !p.IsStrategy).ToDictionary(p => p.Key, p => p.Value));
         }
         catch (ArgumentException ex)
         {
-            StatusText = ex.Message;
-            return;
+            return new Plan([], ex.Message);
         }
 
         if (!int.TryParse(Repetitions, NumberStyles.None, CultureInfo.InvariantCulture, out var repetitions) || repetitions is < 1 or > 1000)
         {
-            StatusText = "Repetitions must be a whole number between 1 and 1000.";
-            return;
+            return new Plan([], "Repetitions must be a whole number between 1 and 1000.");
         }
 
         var threadCounts = new List<int>();
@@ -359,63 +450,87 @@ public sealed class MainViewModel : ViewModelBase
             threadCounts.Add(1);
         }
 
-        if (RunMultiThreaded && (MultiThreadCount > 1 || !RunSingleThreaded))
+        if (RunMultiThreaded && CanMultiThread)
         {
-            threadCounts.Add(MultiThreadCount);
+            threadCounts.Add((int)MultiThreadCount);
         }
 
         if (threadCounts.Count == 0)
         {
-            StatusText = "Tick single-threaded and/or multi-threaded.";
-            return;
+            return new Plan([], "Tick single-threaded and/or multi-threaded.");
         }
 
         var configurations = Configurations.Where(c => c.IsSelected && benchmark.Supports(c.Model.Language)).ToList();
         if (configurations.Count == 0)
         {
-            StatusText = "Tick at least one language configuration.";
-            return;
+            return new Plan([], "Tick at least one language configuration.");
         }
 
+        var strategyValues = strategyInput is null ? [(string?)null] : strategies.Select(s => (string?)s).ToList();
         var requests = (
             from configuration in configurations
+            from strategy in strategyValues
             from threads in threadCounts
             from repetition in Enumerable.Range(1, repetitions)
-            select (Repetition: repetition, Request: new RunRequest(
+            let parameters = strategy is null
+                ? baseParameters
+                : new Dictionary<string, string>(baseParameters) { [benchmark.StrategyParameter!] = strategy }
+            select new RunRequest(
                 benchmark,
                 configuration.Model.Language,
                 configuration.Model.Version,
-                configuration.Model.Settings,
+                new Dictionary<string, string>(configuration.Model.Settings),
                 parameters,
                 threads,
-                configuration.Name))).ToList();
+                configuration.Name,
+                cycleId,
+                cycleStart)).ToList();
+        return new Plan(requests, null);
+    }
 
-        Comparison.Clear();
+    private async Task RunSelectedAsync()
+    {
+        var cycleId = Guid.NewGuid();
+        var cycleStart = DateTimeOffset.Now;
+        var plan = BuildPlan(cycleId, cycleStart);
+        if (plan.Error is not null)
+        {
+            StatusText = plan.Error;
+            return;
+        }
+
+        var requests = plan.Requests;
+        _lastCycleId = cycleId;
         var batch = new List<RunResult>();
+        LiveChart = null;
         _runCts = new CancellationTokenSource();
         var token = _runCts.Token;
         IsRunning = true;
+        AppendLog($"######## New test cycle: {requests[0].Benchmark.Name}, {requests.Count} runs ########");
         try
         {
             for (var i = 0; i < requests.Count; i++)
             {
-                var (repetition, request) = requests[i];
+                var request = requests[i];
                 QueueText = $"Run {i + 1} of {requests.Count}";
                 ProgressValue = 0;
                 IsProgressIndeterminate = true;
-                var title = $"{request.ConfigurationName} · {Threads(request.Threads)}" + (repetitions > 1 ? $" · repetition {repetition}" : string.Empty);
+                var strategy = request.Benchmark.StrategyParameter is { } sp ? request.Parameters.GetValueOrDefault(sp) : null;
+                var title = string.Join(" · ", new[] { request.ConfigurationName, strategy, request.Threads == 1 ? "single-threaded" : $"{request.Threads} threads" }.Where(s => s is not null));
                 StatusText = title;
-                AppendLog($"=== {title} · {string.Join(", ", parameters.Select(kv => $"{kv.Key}={kv.Value}"))} ===");
+                AppendLog($"=== {title} · {string.Join(", ", request.Parameters.Select(kv => $"{kv.Key}={kv.Value}"))} ===");
 
                 var progress = new CallbackProgress<RunProgress>(p => Dispatcher.UIThread.Post(() => OnRunProgress(title, p)));
                 var result = await Task.Run(() => _runner.RunAsync(request, progress, token), CancellationToken.None);
 
                 AppendLog(result.Status == RunStatus.Succeeded
-                    ? $"Done in {result.ElapsedMs:N1} ms (process {result.ProcessWallMs:N0} ms), peak memory {result.PeakMemoryBytes / 1048576.0:N1} MB, leaked {result.LeakedBytes:N0} B — {result.Runtime}"
+                    ? $"Done: {Metrics.FormatMs(result.ElapsedMs ?? 0)} (process {Metrics.FormatMs(result.ProcessWallMs ?? 0)}), " +
+                      $"CPU {Metrics.FormatMs(result.CpuTimeMs ?? 0)}, peak memory {Metrics.FormatBytes(result.PeakMemoryBytes ?? 0)}, " +
+                      $"leaked {Metrics.FormatBytes(result.LeakedBytes ?? 0)} — {result.Runtime}"
                     : $"{result.Status}: {result.Error}");
                 AddResult(result);
                 batch.Add(result);
-                UpdateComparison(batch);
+                LiveChart = ChartViewModel.Build(CycleReport.Build(batch)[0], Metrics.Speed, isPrimary: true);
 
                 if (result.Status == RunStatus.Cancelled || token.IsCancellationRequested)
                 {
@@ -425,8 +540,8 @@ public sealed class MainViewModel : ViewModelBase
 
             var succeeded = batch.Count(r => r.Status == RunStatus.Succeeded);
             StatusText = token.IsCancellationRequested
-                ? $"Cancelled after {batch.Count} of {requests.Count} runs."
-                : $"Finished: {succeeded} of {requests.Count} runs succeeded.";
+                ? $"Stopped after {batch.Count} of {requests.Count} runs."
+                : $"Finished: {succeeded} of {requests.Count} runs succeeded. Open the report for all graphs and findings.";
         }
         finally
         {
@@ -440,6 +555,9 @@ public sealed class MainViewModel : ViewModelBase
             {
                 toolchain.RefreshInstalledFlags();
             }
+
+            Reports.Reload(_allResults, cycleId);
+            Code.RefreshMeasurements();
         }
     }
 
@@ -455,7 +573,7 @@ public sealed class MainViewModel : ViewModelBase
             case RunPhase.Running when progress.Fraction is { } fraction:
                 IsProgressIndeterminate = false;
                 ProgressValue = fraction * 100;
-                StatusText = $"{title} — {progress.Message}";
+                StatusText = $"{title} — {fraction:P0}";
                 break;
             case RunPhase.Finished:
                 break;
@@ -471,6 +589,11 @@ public sealed class MainViewModel : ViewModelBase
     {
         _allResults.Add(result);
         Results.Insert(0, new ResultRowViewModel(result));
+        SaveResults();
+    }
+
+    private void SaveResults()
+    {
         var snapshot = _allResults.ToList();
         _ = Task.Run(() =>
         {
@@ -485,36 +608,59 @@ public sealed class MainViewModel : ViewModelBase
         });
     }
 
-    private void UpdateComparison(IReadOnlyList<RunResult> batch)
+    private void DeleteCycle(Guid? cycleId)
     {
-        var fastest = batch.Where(r => r.Status == RunStatus.Succeeded && r.ElapsedMs > 0).Select(r => r.ElapsedMs!.Value).DefaultIfEmpty(0).Min();
-        var slowest = batch.Where(r => r.Status == RunStatus.Succeeded).Select(r => r.ElapsedMs ?? 0).DefaultIfEmpty(0).Max();
-        Comparison.ReplaceAll(batch
-            .OrderBy(r => r.Status == RunStatus.Succeeded ? r.ElapsedMs ?? double.MaxValue : double.MaxValue)
-            .Select(r =>
-            {
-                var label = $"{r.ConfigurationName} · {Threads(r.Threads)}";
-                if (r.Status != RunStatus.Succeeded || slowest <= 0)
-                {
-                    return new ComparisonRowViewModel(label, r, 0, string.Empty);
-                }
+        var report = Reports.SelectedCycle;
+        if (report is null || IsRunning)
+        {
+            return;
+        }
 
-                var elapsed = r.ElapsedMs ?? 0;
-                var relative = fastest > 0 && elapsed > fastest ? $"{elapsed / fastest:N2}× slower" : "fastest";
-                return new ComparisonRowViewModel(label, r, elapsed / slowest, relative);
-            }));
+        var ids = report.Runs.Select(r => r.Id).ToHashSet();
+        _allResults.RemoveAll(r => ids.Contains(r.Id));
+        Results.ReplaceAll(_allResults.OrderByDescending(r => r.StartedAt).Select(r => new ResultRowViewModel(r)));
+        SaveResults();
+        Reports.Reload(_allResults);
+        StatusText = "Report deleted.";
     }
 
     private void ClearResults()
     {
         _allResults.Clear();
         Results.Clear();
-        Comparison.Clear();
-        _ = Task.Run(() => _resultStore.Save([]));
-        StatusText = "Results cleared.";
+        LiveChart = null;
+        SaveResults();
+        Reports.Reload(_allResults);
+        StatusText = "All results cleared.";
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private void OnSetupChanged()
+    {
+        UpdateWorkEstimate();
+        UpdateCycleSummary();
+    }
+
+    private void UpdateCycleSummary()
+    {
+        var plan = BuildPlan(Guid.Empty, DateTimeOffset.Now);
+        if (plan.Error is not null)
+        {
+            CycleSummary = plan.Error;
+            return;
+        }
+
+        var configurations = plan.Requests.Select(r => r.ConfigurationName).Distinct().Count();
+        var strategies = Parameters.FirstOrDefault(p => p.IsStrategy)?.SelectedStrategies.Count ?? 1;
+        var threadModes = plan.Requests.Select(r => r.Threads).Distinct().Count();
+        var repetitions = int.TryParse(Repetitions, out var rep) ? rep : 1;
+        CycleSummary =
+            $"{configurations} configuration{S(configurations)} × {strategies} strateg{(strategies == 1 ? "y" : "ies")} × " +
+            $"{threadModes} threading mode{S(threadModes)} × {repetitions} repetition{S(repetitions)} = {plan.Requests.Count} run{S(plan.Requests.Count)}";
+
+        static string S(int n) => n == 1 ? string.Empty : "s";
+    }
 
     private void UpdateWorkEstimate()
     {
@@ -532,7 +678,7 @@ public sealed class MainViewModel : ViewModelBase
             count++;
         }
 
-        WorkEstimate = count > 1 ? $"Total work: {product:N0} operations per run" : string.Empty;
+        WorkEstimate = count > 1 ? $"= {product:N0} operations per run" : string.Empty;
     }
 
     /// <summary>Thread-safe; the text box is refreshed by a timer so heavy output never floods the UI.</summary>
@@ -577,8 +723,6 @@ public sealed class MainViewModel : ViewModelBase
             return [];
         }
     }
-
-    private static string Threads(int threads) => threads == 1 ? "single-threaded" : $"{threads} threads";
 
     private static string Truncate(string text, int max) => text.Length > max ? text[..max] + "…" : text;
 }

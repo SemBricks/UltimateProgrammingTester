@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:UltimateTests.App.ViewModels"
+             x:Class="UltimateTests.App.Views.CodePaneView"
+             x:DataType="vm:CodePaneViewModel">
+  <Border Classes="card">
+    <Grid RowDefinitions="Auto,Auto,Auto,2*,Auto,Auto,Auto,Auto,3*">
+      <WrapPanel Grid.Row="0">
+        <StackPanel Margin="0,0,12,6" Spacing="2">
+          <TextBlock Classes="hint" Text="Configuration" />
+          <ComboBox ItemsSource="{Binding Configurations}" SelectedItem="{Binding Configuration}" MinWidth="240">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ConfigurationViewModel">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <Ellipse Width="10" Height="10" Fill="{Binding Color}" />
+                  <TextBlock Text="{Binding Name}" />
+                </StackPanel>
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+        </StackPanel>
+        <StackPanel Margin="0,0,12,6" Spacing="2">
+          <TextBlock Classes="hint" Text="Strategy" />
+          <ComboBox ItemsSource="{Binding Strategies}" SelectedItem="{Binding Strategy}" MinWidth="130" />
+        </StackPanel>
+      </WrapPanel>
+      <TextBlock Grid.Row="1" Classes="hint" Text="{Binding StrategyDescription}" Margin="0,0,0,6" />
+
+      <DockPanel Grid.Row="2">
+        <CheckBox DockPanel.Dock="Right" Content="Whole file" IsChecked="{Binding ShowFullSource}" />
+        <TextBlock FontWeight="SemiBold" Text="① Source code" VerticalAlignment="Center" />
+      </DockPanel>
+      <TextBox Grid.Row="3" Classes="code" Text="{Binding SourceText, Mode=OneWay}" MinHeight="140" Margin="0,4,0,8" />
+
+      <TextBlock Grid.Row="4" FontWeight="SemiBold" Text="② Measured performance" />
+      <TextBlock Grid.Row="5" Text="{Binding Measurements}" FontFamily="Cascadia Mono,Consolas,DejaVu Sans Mono,Menlo,monospace"
+                 FontSize="12" TextWrapping="Wrap" Margin="0,4,0,10" />
+
+      <DockPanel Grid.Row="6">
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="6">
+          <Button Content="Show compiled code" Command="{Binding ShowCompiledCommand}" Classes="accent" />
+          <Button Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" />
+        </StackPanel>
+        <TextBlock FontWeight="SemiBold" Text="③ What the CPU executes" VerticalAlignment="Center" />
+      </DockPanel>
+      <StackPanel Grid.Row="7" Margin="0,4" Spacing="2">
+        <ProgressBar IsIndeterminate="True" IsVisible="{Binding IsBusy}" Height="4" />
+        <TextBlock Text="{Binding CompiledTitle}" FontSize="12" FontWeight="SemiBold" TextWrapping="Wrap" />
+        <TextBlock Classes="hint" Text="{Binding CompiledNote}" />
+      </StackPanel>
+      <TextBox Grid.Row="8" Classes="code" Text="{Binding CompiledText, Mode=OneWay}" MinHeight="160" />
+    </Grid>
+  </Border>
+</UserControl>

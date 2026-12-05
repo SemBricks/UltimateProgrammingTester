@@ -47,6 +47,13 @@ public sealed class RunResult
     public Dictionary<string, string> Settings { get; set; } = [];
     public Dictionary<string, string> Parameters { get; set; } = [];
     public int Threads { get; set; }
+
+    /// <summary>Value of the benchmark's strategy parameter (e.g. "opaque"), if it has one.</summary>
+    public string? Strategy { get; set; }
+
+    /// <summary>Short description of the machine the run was executed on.</summary>
+    public string? Machine { get; set; }
+
     public RunStatus Status { get; set; }
     public string? Error { get; set; }
 

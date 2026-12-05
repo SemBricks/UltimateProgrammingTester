@@ -1,202 +1,42 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:UltimateTests.App.ViewModels"
-        xmlns:model="using:UltimateTests.Core.Model"
+        xmlns:views="using:UltimateTests.App.Views"
         x:Class="UltimateTests.App.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="Ultimate Programming Tester"
-        Width="1360" Height="880" MinWidth="1000" MinHeight="640"
+        Width="1440" Height="920" MinWidth="1040" MinHeight="660"
         WindowStartupLocation="CenterScreen">
-
-  <Window.Styles>
-    <Style Selector="TextBlock.h2">
-      <Setter Property="FontSize" Value="15" />
-      <Setter Property="FontWeight" Value="SemiBold" />
-      <Setter Property="Margin" Value="0,8,0,2" />
-    </Style>
-    <Style Selector="TextBlock.hint">
-      <Setter Property="FontSize" Value="12" />
-      <Setter Property="Opacity" Value="0.7" />
-      <Setter Property="TextWrapping" Value="Wrap" />
-    </Style>
-    <Style Selector="Border.card">
-      <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
-      <Setter Property="BorderThickness" Value="1" />
-      <Setter Property="CornerRadius" Value="6" />
-      <Setter Property="Padding" Value="12" />
-    </Style>
-  </Window.Styles>
-
   <DockPanel>
     <!-- Status bar -->
-    <Border DockPanel.Dock="Bottom" Padding="12,6"
+    <Border DockPanel.Dock="Bottom" Padding="12,5"
             Background="{DynamicResource SystemControlBackgroundChromeMediumLowBrush}">
       <Grid ColumnDefinitions="*,Auto,Auto">
         <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        <ProgressBar Grid.Column="1" Width="280" Margin="12,0" Minimum="0" Maximum="100"
+        <ProgressBar Grid.Column="1" Width="220" Margin="12,0" Minimum="0" Maximum="100"
                      Value="{Binding ProgressValue}" IsIndeterminate="{Binding IsProgressIndeterminate}"
                      IsVisible="{Binding IsRunning}" />
         <TextBlock Grid.Column="2" Text="{Binding QueueText}" VerticalAlignment="Center" />
       </Grid>
     </Border>
 
-    <TabControl Margin="4,0,4,0">
-      <!-- ============================================================ RUN -->
+    <TabControl Margin="4,0,4,0" SelectedIndex="{Binding SelectedTabIndex}">
       <TabItem Header="Run">
-        <Grid ColumnDefinitions="360,*" RowDefinitions="*,6,200">
-
-          <!-- Test setup -->
-          <ScrollViewer Grid.Column="0" Grid.Row="0">
-            <StackPanel Margin="8" Spacing="6">
-              <TextBlock Classes="h2" Text="Test" />
-              <ComboBox ItemsSource="{Binding Benchmarks}" SelectedItem="{Binding SelectedBenchmark}"
-                        HorizontalAlignment="Stretch">
-                <ComboBox.ItemTemplate>
-                  <DataTemplate x:DataType="model:BenchmarkDefinition">
-                    <TextBlock Text="{Binding Name}" />
-                  </DataTemplate>
-                </ComboBox.ItemTemplate>
-              </ComboBox>
-              <TextBlock Classes="hint" Text="{Binding SelectedBenchmark.Description, FallbackValue=''}" />
-
-              <ItemsControl ItemsSource="{Binding Parameters}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ParameterInputViewModel">
-                    <StackPanel Margin="0,6,0,0" Spacing="3">
-                      <TextBlock Text="{Binding Label}" />
-                      <TextBox Text="{Binding Value}" IsVisible="{Binding IsInteger}" />
-                      <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Value}"
-                                IsVisible="{Binding IsChoice}" HorizontalAlignment="Stretch" />
-                      <TextBlock Classes="hint" Text="{Binding Description}" IsVisible="{Binding HasDescription}" />
-                    </StackPanel>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-              <TextBlock Classes="hint" Text="{Binding WorkEstimate}" />
-
-              <TextBlock Classes="h2" Text="Threading" />
-              <CheckBox IsChecked="{Binding RunSingleThreaded}" Content="Single-threaded" />
-              <CheckBox IsChecked="{Binding RunMultiThreaded}" Content="{Binding MultiThreadLabel}" />
-
-              <TextBlock Classes="h2" Text="Repetitions per configuration" />
-              <TextBox Text="{Binding Repetitions}" />
-              <TextBlock Classes="hint"
-                         Text="Each run is a fresh process, executed one after another so runs never disturb each other's measurements." />
-            </StackPanel>
-          </ScrollViewer>
-
-          <!-- Configurations + comparison -->
-          <Grid Grid.Column="1" Grid.Row="0" Margin="8" RowDefinitions="Auto,*,Auto,Auto,Auto,*">
-            <TextBlock Grid.Row="0" Classes="h2" Text="Languages &amp; settings — tick what to run" />
-            <ListBox Grid.Row="1" ItemsSource="{Binding Configurations}" MinHeight="80">
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:ConfigurationViewModel">
-                  <Grid ColumnDefinitions="Auto,*,Auto">
-                    <CheckBox IsChecked="{Binding IsSelected}" VerticalAlignment="Center" />
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="4,0">
-                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                      <TextBlock Classes="hint" Text="{Binding Details}" />
-                    </StackPanel>
-                    <Button Grid.Column="2" Content="Remove" Command="{Binding RemoveCommand}" />
-                  </Grid>
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
-
-            <!-- Add configuration -->
-            <Border Grid.Row="2" Classes="card" Margin="0,8,0,0">
-              <StackPanel Spacing="6">
-                <TextBlock FontWeight="SemiBold" Text="Add a configuration" />
-                <WrapPanel>
-                  <StackPanel Margin="0,0,12,6" Spacing="2">
-                    <TextBlock Classes="hint" Text="Language" />
-                    <ComboBox ItemsSource="{Binding Toolchains}" SelectedItem="{Binding NewConfigToolchain}" MinWidth="150">
-                      <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:ToolchainViewModel">
-                          <TextBlock Text="{Binding DisplayName}" />
-                        </DataTemplate>
-                      </ComboBox.ItemTemplate>
-                    </ComboBox>
-                  </StackPanel>
-                  <StackPanel Margin="0,0,12,6" Spacing="2">
-                    <TextBlock Classes="hint" Text="Version" />
-                    <ComboBox ItemsSource="{Binding NewConfigToolchain.Versions, FallbackValue={x:Null}}"
-                              SelectedItem="{Binding NewConfigVersion}" MinWidth="230" MaxDropDownHeight="400">
-                      <ComboBox.ItemTemplate>
-                        <DataTemplate x:DataType="vm:RuntimeVersionRowViewModel">
-                          <TextBlock Text="{Binding DisplayLabel}" />
-                        </DataTemplate>
-                      </ComboBox.ItemTemplate>
-                    </ComboBox>
-                  </StackPanel>
-                  <ItemsControl ItemsSource="{Binding NewConfigSettings}">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <WrapPanel />
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:SettingInputViewModel">
-                        <StackPanel Margin="0,0,12,6" Spacing="2" ToolTip.Tip="{Binding Description}">
-                          <TextBlock Classes="hint" Text="{Binding Label}" />
-                          <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Value}" MinWidth="120" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <Button Content="Add" Command="{Binding AddConfigurationCommand}" VerticalAlignment="Bottom" Margin="0,0,0,6" />
-                </WrapPanel>
-              </StackPanel>
-            </Border>
-
-            <StackPanel Grid.Row="3" Orientation="Horizontal" Spacing="8" Margin="0,10,0,0">
-              <Button Content="▶  Run selected" Command="{Binding RunCommand}" Classes="accent" Padding="18,8" />
-              <Button Content="Cancel" Command="{Binding CancelCommand}" Padding="18,8" />
-            </StackPanel>
-
-            <TextBlock Grid.Row="4" Classes="h2" Text="This batch (fastest first)" />
-            <ScrollViewer Grid.Row="5">
-              <ItemsControl ItemsSource="{Binding Comparison}">
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ComparisonRowViewModel">
-                    <Grid ColumnDefinitions="320,*,110" Margin="0,3">
-                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                 ToolTip.Tip="{Binding Label}" />
-                      <Grid Grid.Column="1" Margin="8,0">
-                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding BarValue}" Height="22" />
-                        <TextBlock Text="{Binding Summary}" VerticalAlignment="Center" Margin="8,0" FontSize="12" />
-                      </Grid>
-                      <TextBlock Grid.Column="2" Text="{Binding Relative}" VerticalAlignment="Center" />
-                    </Grid>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
-            </ScrollViewer>
-          </Grid>
-
-          <GridSplitter Grid.Row="1" Grid.ColumnSpan="2" ResizeDirection="Rows" />
-
-          <!-- Log -->
-          <Grid Grid.Row="2" Grid.ColumnSpan="2" RowDefinitions="Auto,*" Margin="8,0,8,8">
-            <DockPanel>
-              <Button DockPanel.Dock="Right" Content="Clear log" Command="{Binding ClearLogCommand}" Padding="8,2" />
-              <TextBlock Classes="h2" Text="Log" Margin="0" VerticalAlignment="Center" />
-            </DockPanel>
-            <TextBox Grid.Row="1" x:Name="LogBox" Text="{Binding LogText, Mode=OneWay}" IsReadOnly="True"
-                     AcceptsReturn="True" TextWrapping="NoWrap" FontSize="12" Margin="0,4,0,0"
-                     FontFamily="Cascadia Mono,Consolas,DejaVu Sans Mono,Menlo,monospace" />
-          </Grid>
-        </Grid>
+        <views:RunView />
       </TabItem>
-
-      <!-- ============================================================ RESULTS -->
-      <TabItem Header="Results">
-        <DockPanel Margin="8">
+      <TabItem Header="Reports">
+        <views:ReportsView DataContext="{Binding Reports}" />
+      </TabItem>
+      <TabItem Header="Code">
+        <views:CodeView DataContext="{Binding Code}" />
+      </TabItem>
+      <TabItem Header="All runs">
+        <DockPanel Margin="10,4,10,10">
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">
-            <Button Content="Export CSV…" Click="OnExportCsvClick" />
+            <Button Content="Export all as CSV…" Click="OnExportCsvClick" />
             <Button Content="Clear all results" Command="{Binding ClearResultsCommand}" />
             <TextBlock Classes="hint" VerticalAlignment="Center"
-                       Text="Elapsed = measured section only · Process = whole process incl. start-up · Leaked = heap bytes still held after the test cleaned up" />
+                       Text="Every run ever made on this computer. Click a column header to sort." />
           </StackPanel>
           <DataGrid ItemsSource="{Binding Results}" IsReadOnly="True" AutoGenerateColumns="False"
                     CanUserSortColumns="True" CanUserResizeColumns="True" CanUserReorderColumns="True"
@@ -204,14 +44,15 @@
             <DataGrid.Columns>
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Started" Binding="{Binding StartedAt, StringFormat='{}{0:yyyy-MM-dd HH:mm:ss}'}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Test" Binding="{Binding Benchmark}" />
-              <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Language" Binding="{Binding Language}" />
-              <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Version" Binding="{Binding Version}" />
+              <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Configuration" Binding="{Binding Configuration}" />
+              <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Strategy" Binding="{Binding Strategy}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Threads" Binding="{Binding Threads}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Status" Binding="{Binding Status}" />
-              <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Elapsed (ms)" Binding="{Binding ElapsedMs, StringFormat='{}{0:N1}'}" />
-              <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Process (ms)" Binding="{Binding ProcessWallMs, StringFormat='{}{0:N0}'}" />
+              <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Time (ms)" Binding="{Binding ElapsedMs, StringFormat='{}{0:N1}'}" />
+              <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="CPU (ms)" Binding="{Binding CpuTimeMs, StringFormat='{}{0:N0}'}" />
+              <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Cores busy" Binding="{Binding CoresUsed, StringFormat='{}{0:N1}'}" />
+              <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Total (ms)" Binding="{Binding ProcessWallMs, StringFormat='{}{0:N0}'}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Peak mem (MB)" Binding="{Binding PeakMemoryMb, StringFormat='{}{0:N1}'}" />
-              <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Sampled peak (MB)" Binding="{Binding HostPeakMemoryMb, StringFormat='{}{0:N1}'}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Leaked (B)" Binding="{Binding LeakedBytes, StringFormat='{}{0:N0}'}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Allocated (B)" Binding="{Binding AllocatedBytes, StringFormat='{}{0:N0}'}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Parameters" Binding="{Binding Parameters}" />
@@ -222,54 +63,8 @@
           </DataGrid>
         </DockPanel>
       </TabItem>
-
-      <!-- ============================================================ RUNTIMES -->
       <TabItem Header="Runtimes">
-        <ScrollViewer>
-          <StackPanel Margin="8" Spacing="12">
-            <TextBlock Classes="hint">
-              <Run Text="Runtimes are downloaded from the official vendors only, verified against published hashes and kept privately in: " />
-              <Run Text="{Binding DataFolder}" FontWeight="SemiBold" />
-            </TextBlock>
-            <ItemsControl ItemsSource="{Binding Toolchains}">
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:ToolchainViewModel">
-                  <Border Classes="card" Margin="0,0,0,12">
-                    <StackPanel Spacing="8">
-                      <StackPanel Orientation="Horizontal" Spacing="10">
-                        <TextBlock Classes="h2" Text="{Binding DisplayName}" Margin="0" VerticalAlignment="Center" />
-                        <Button Content="Refresh list" Command="{Binding RefreshCommand}" />
-                        <Button Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" />
-                        <ProgressBar IsIndeterminate="True" Width="120" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
-                      </StackPanel>
-                      <TextBlock Classes="hint" Text="{Binding Notes}" />
-                      <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
-                      <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding SupportsCustomVersions}">
-                        <TextBlock Text="Other version:" VerticalAlignment="Center" />
-                        <TextBox Text="{Binding CustomVersion}" Width="200" />
-                        <Button Content="Install" Command="{Binding InstallCustomCommand}" />
-                      </StackPanel>
-                      <ItemsControl ItemsSource="{Binding Versions}">
-                        <ItemsControl.ItemTemplate>
-                          <DataTemplate x:DataType="vm:RuntimeVersionRowViewModel">
-                            <Grid ColumnDefinitions="260,*,Auto" Margin="0,2">
-                              <TextBlock Text="{Binding DisplayLabel}" VerticalAlignment="Center" />
-                              <TextBlock Grid.Column="1" Classes="hint" Text="{Binding Notes}" VerticalAlignment="Center" />
-                              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-                                <Button Content="Install" Command="{Binding InstallCommand}" IsVisible="{Binding !IsInstalled}" MinWidth="90" />
-                                <Button Content="Remove" Command="{Binding UninstallCommand}" IsVisible="{Binding IsInstalled}" MinWidth="90" />
-                              </StackPanel>
-                            </Grid>
-                          </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                      </ItemsControl>
-                    </StackPanel>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        </ScrollViewer>
+        <views:RuntimesView />
       </TabItem>
     </TabControl>
   </DockPanel>

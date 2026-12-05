@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using Avalonia.Media;
 using Avalonia.Threading;
 using UltimateTests.Core.Infrastructure;
 using UltimateTests.Core.Toolchains;
@@ -73,6 +74,29 @@ public sealed class ToolchainViewModel : ViewModelBase
         }
     }
 
+    /// <summary>Raised (on the UI thread) whenever the set of installed versions may have changed.</summary>
+    public event Action? InstalledChanged;
+
+    public string Id => Toolchain.Id;
+    public IBrush Color => LanguageColors.For(Toolchain.Id);
+    public string AddLabel => $"+ {DisplayName}";
+
+    /// <summary>Set by the main view model: adds a new configuration card for this language.</summary>
+    public RelayCommand? AddConfigurationCommand { get; set; }
+
+    /// <summary>Returns the row for a version, adding one if the vendor list doesn't contain it (yet).</summary>
+    public RuntimeVersionRowViewModel GetOrAdd(string version)
+    {
+        var row = Find(version);
+        if (row is null)
+        {
+            row = new RuntimeVersionRowViewModel(version, version, string.Empty, Toolchain.IsInstalled(version), this);
+            Versions.Add(row);
+        }
+
+        return row;
+    }
+
     public RuntimeVersionRowViewModel? Find(string version) =>
         Versions.FirstOrDefault(v => string.Equals(v.Version, version, StringComparison.OrdinalIgnoreCase));
 
@@ -130,6 +154,7 @@ public sealed class ToolchainViewModel : ViewModelBase
             row.IsInstalled = installed.Any(i => string.Equals(i.Version, row.Version, StringComparison.OrdinalIgnoreCase));
         }
 
+        InstalledChanged?.Invoke();
         if (updateStatus)
         {
             Status = installed.Count == 0 ? "Nothing installed yet" : $"Installed: {string.Join(", ", installed.Select(i => i.Version))}";

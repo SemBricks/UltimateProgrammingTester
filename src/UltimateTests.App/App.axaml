@@ -1,9 +1,79 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:UltimateTests.App.ViewModels"
              x:Class="UltimateTests.App.App"
              RequestedThemeVariant="Default">
+  <Application.Resources>
+    <!-- One horizontal bar of a chart: label | bar with value | relative to best -->
+    <DataTemplate x:Key="BarRowTemplate" x:DataType="vm:BarRowViewModel">
+      <Grid ColumnDefinitions="2*,3*,110" Margin="0,3" ToolTip.Tip="{Binding Tooltip}">
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <TextBlock Text="🏆" IsVisible="{Binding IsBest}" />
+          <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" FontWeight="{Binding IsBest, Converter={x:Static vm:Converters.BoolToBold}}" />
+        </StackPanel>
+        <Grid Grid.Column="1" Margin="10,0">
+          <ProgressBar Minimum="0" Maximum="100" Value="{Binding BarValue}" Foreground="{Binding Brush}"
+                       Height="24" CornerRadius="4" />
+          <TextBlock Text="{Binding ValueText}" VerticalAlignment="Center" Margin="8,0" FontWeight="SemiBold"
+                     Foreground="White" />
+        </Grid>
+        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+          <TextBlock Text="{Binding Relative}" FontSize="12" />
+          <TextBlock Text="{Binding Range}" IsVisible="{Binding HasRange}" FontSize="10" Opacity="0.6" />
+        </StackPanel>
+      </Grid>
+    </DataTemplate>
+  </Application.Resources>
+
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://Avalonia.Controls.DataGrid/Themes/Fluent.xaml" />
+
+    <Style Selector="TextBlock.h1">
+      <Setter Property="FontSize" Value="22" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="TextBlock.h2">
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Margin" Value="0,10,0,4" />
+    </Style>
+    <Style Selector="TextBlock.hint">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Opacity" Value="0.72" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="TextBlock.warning">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="#E0A030" />
+      <Setter Property="TextWrapping" Value="Wrap" />
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="BorderBrush" Value="{DynamicResource SystemControlForegroundBaseLowBrush}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="8" />
+      <Setter Property="Padding" Value="14" />
+      <Setter Property="Background" Value="{DynamicResource SystemControlBackgroundAltMediumLowBrush}" />
+    </Style>
+    <Style Selector="TextBox.code">
+      <Setter Property="FontFamily" Value="Cascadia Mono,Consolas,DejaVu Sans Mono,Menlo,monospace" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="IsReadOnly" Value="True" />
+      <Setter Property="AcceptsReturn" Value="True" />
+      <Setter Property="TextWrapping" Value="NoWrap" />
+    </Style>
+    <Style Selector="Button.danger">
+      <Setter Property="Background" Value="#C42B1C" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#A32316" />
+      <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.big">
+      <Setter Property="Padding" Value="22,10" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
   </Application.Styles>
 </Application>

@@ -42,6 +42,8 @@ public sealed class BenchmarkRunner(ToolchainRegistry registry)
             toolchain.ValidateVersion(request.Version);
             result.Parameters = request.Benchmark.NormalizeParameters(request.Parameters);
             result.Settings = toolchain.NormalizeSettings(request.Settings);
+            result.Strategy = request.Benchmark.StrategyParameter is { } sp && result.Parameters.TryGetValue(sp, out var strategy) ? strategy : null;
+            result.Machine = MachineInfo.Description;
             if (request.Threads is < 1 or > 4096)
             {
                 throw new ArgumentException("Thread count must be between 1 and 4096.");
