@@ -22,7 +22,7 @@ RESULT {json}                           exactly once, at the end
 ```
 
 RESULT fields: `protocol`, `language`, `runtime`, `threads`, `operations`, `checksum`, `valid`,
-`elapsedNs`, `cpuTimeNs`, `peakMemoryBytes`, `heapBeforeBytes`, `heapAfterBytes`, `leakedBytes`, `allocatedBytes`.
+`elapsedNs`, `cpuTimeNs`, `gcCount`, `gcPauseNs`, `peakMemoryBytes`, `heapBeforeBytes`, `heapAfterBytes`, `leakedBytes`, `allocatedBytes`.
 
 * `elapsedNs` – time spent in the measured section only (excludes process start-up / JIT start).
 * `cpuTimeNs` – CPU time (user + kernel, all threads) consumed during the measured section.
@@ -30,6 +30,14 @@ RESULT fields: `protocol`, `language`, `runtime`, `threads`, `operations`, `chec
 * `leakedBytes` – heap bytes still held after the test finished and cleaned up, relative to the baseline
   taken just before the test (C#: managed heap after full GC, Rust: live bytes from a counting allocator).
 * `allocatedBytes` – total heap bytes allocated during the measured section.
+* `gcCount` – (garbage-collected languages only) number of garbage collections that ran during the measured section.
+* `gcPauseNs` – (garbage-collected languages only) total time spent in those collections / pauses, in nanoseconds.
+  Read both right before the timer starts and right after it stops — NOT including the forced collections the harness
+  does afterwards for the leak measurement. Languages without a garbage collector (Rust, C, C++) omit both fields.
+  Sources: C# `GC.CollectionCount(0)` (every GC includes gen 0) and `GC.GetTotalPauseDuration()` (.NET 7+, guard with
+  `#if NET7_0_OR_GREATER`); Java `GarbageCollectorMXBean.getCollectionCount/getCollectionTime`; Go `MemStats.NumGC /
+  PauseTotalNs`; Node.js `PerformanceObserver` 'gc' entries (count + duration); Python `gc.callbacks` (count and time
+  between the "start" and "stop" phases of the cyclic collector — reference counting itself is not a collection).
 
 Errors go to stderr; a non-zero exit code marks the run as failed.
 
