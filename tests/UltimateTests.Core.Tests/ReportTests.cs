@@ -137,3 +137,30 @@ public sealed class LeakThresholdTests
     public void WithoutAllocationFigureThe64KbRuleApplies() =>
         Assert.Contains(Memory(Run(106_000, null, Guid.NewGuid())), i => i.StartsWith("Possible leaks", StringComparison.Ordinal));
 }
+
+public sealed class SlowdownReasonTests
+{
+    private static RunResult Run(int threads, double ms, double? gcMs, Guid cycle) => new()
+    {
+        CycleId = cycle, BenchmarkId = "binary-trees", BenchmarkName = "Binary trees", Language = "csharp", LanguageName = "C#",
+        ConfigurationName = "C# 10.0", Strategy = "heap", Threads = threads, Status = RunStatus.Succeeded, ElapsedMs = ms,
+        GcCount = 130, GcPauseMs = gcMs, Parameters = new Dictionary<string, string> { ["depth"] = "18" },
+    };
+
+    private static string Scaling(params RunResult[] runs) =>
+        CycleReport.Build(runs).Single().Insights(Metrics.Speed).Single(s => s.Title == "Multi-threading").Items[0];
+
+    [Fact]
+    public void GcContentionIsNamedAsTheCause()
+    {
+        var c = Guid.NewGuid();
+        Assert.Contains("garbage collector became the bottleneck", Scaling(Run(1, 941, 204, c), Run(15, 1578, 1005, c)), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TinyWorkIsNamedAsTheCause()
+    {
+        var c = Guid.NewGuid();
+        Assert.Contains("almost no time", Scaling(Run(1, 2, null, c), Run(15, 6, null, c)), StringComparison.Ordinal);
+    }
+}

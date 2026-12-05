@@ -274,7 +274,7 @@ public sealed class CycleReport
             else if (items.All(p => p.Speedup <= 0.87))
             {
                 scaling.Add($"{prefix}: slower with {threads} threads in every language ({Speed(best.Speedup)} at best, {Speed(worst.Speedup)} at worst) — " +
-                    "the work took so little time that starting and coordinating threads cost more than it saved.");
+                    SlowdownReason(worst.Single, worst.Multi));
             }
             else
             {
@@ -463,11 +463,30 @@ public sealed class CycleReport
 
         if (speedup <= 0.87)
         {
-            return $"{name}: {Metrics.FormatRatio(1 / speedup)} slower with {multi.Threads} threads — the work itself took almost no time, " +
-                "so starting and coordinating the threads cost more than it saved.";
+            return $"{name}: {Metrics.FormatRatio(1 / speedup)} slower with {multi.Threads} threads — {SlowdownReason(single, multi)}";
         }
 
         return $"{name}: no real gain from {multi.Threads} threads.";
+    }
+
+    /// <summary>Explains why more threads made a run slower, based on the evidence that was measured.</summary>
+    internal static string SlowdownReason(ReportGroup single, ReportGroup multi)
+    {
+        var multiTime = multi.Median(Metrics.Speed) ?? 0;
+        var gcSingle = single.Median(Metrics.GcPause) ?? 0;
+        var gcMulti = multi.Median(Metrics.GcPause) ?? 0;
+        if (gcMulti > Math.Max(20, gcSingle * 2) && gcMulti > multiTime * 0.2)
+        {
+            return $"the garbage collector became the bottleneck ({Metrics.FormatMs(gcSingle)} of GC pauses single-threaded vs " +
+                $"{Metrics.FormatMs(gcMulti)} with {multi.Threads} threads): all threads allocate at once and have to wait for the collector.";
+        }
+
+        if (multiTime < 50)
+        {
+            return "the work itself took almost no time, so starting and coordinating the threads cost more than it saved.";
+        }
+
+        return "the threads got in each other's way (shared memory allocator, locks or memory bandwidth), so they could not work independently.";
     }
 
     private static string FormatParameter(string value) =>
