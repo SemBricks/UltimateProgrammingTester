@@ -8,6 +8,44 @@
 
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 
+// Garbage-collector activity (see benchmarks/README.md). A PerformanceObserver only sees the
+// collections of its own isolate, so the main thread and every worker track their own and the
+// workers report theirs together with their result. GC entries are delivered asynchronously:
+// snapshot() waits one event-loop turn and drains pending entries so nothing is missed.
+const { PerformanceObserver } = require('node:perf_hooks');
+
+function createGcTracker() {
+  let count = 0;
+  let durationMs = 0;
+  const add = (entries) => {
+    for (const entry of entries) {
+      count++;
+      durationMs += entry.duration;
+    }
+  };
+  const observer = new PerformanceObserver((list) => add(list.getEntries()));
+  observer.observe({ entryTypes: ['gc'] });
+  const current = () => ({ count, pauseNs: Math.round(durationMs * 1e6) });
+  return {
+    current,
+    async snapshot() {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (typeof observer.takeRecords === 'function') add(observer.takeRecords());
+      return current();
+    },
+  };
+}
+
+const gcTracker = createGcTracker();
+// GC activity reported by workers for the measured section (reset right before the timer).
+const workerGc = { count: 0, pauseNs: 0 };
+function addWorkerGc(message) {
+  if (message && typeof message.gcCount === 'number') {
+    workerGc.count += message.gcCount;
+    workerGc.pauseNs += message.gcPauseNs;
+  }
+}
+
 // <strategy:opaque>
 // JavaScript has no `volatile`. The closest equivalent is a slot in a typed array: every
 // iteration reads the slot from memory and writes the new value back as an integer, with no
@@ -46,7 +84,7 @@ if (!isMainThread) {
   const { from, to, y, opaque, progressBuffer } = workerData;
   const progress = new Int32Array(progressBuffer);
   const count = opaque ? countOpaque(from, to, y, progress) : countPlain(from, to, y, progress);
-  parentPort.postMessage(count);
+  gcTracker.snapshot().then((gc) => parentPort.postMessage({ count, gcCount: gc.count, gcPauseNs: gc.pauseNs }));
 } else {
   main().catch((error) => {
     process.stderr.write('ERROR ' + (error && error.message ? error.message : String(error)) + '\n');
@@ -110,9 +148,10 @@ function execute(threads, x, y, opaque, reportProgress) {
       const to = Math.floor((x * (t + 1)) / threads);
       const worker = new Worker(__filename, { workerData: { from, to, y, opaque, progressBuffer } });
       let received = false;
-      worker.once('message', (count) => {
+      worker.once('message', (message) => {
         received = true;
-        total += BigInt(count);
+        total += BigInt(message.count);
+        addWorkerGc(message);
       });
       worker.once('error', (error) => {
         failed = true;
@@ -166,11 +205,15 @@ async function main() {
   await execute(o.threads, o.threads, 1, o.opaque, false);
 
   const heapBefore = heapUsed();
+  const gcBefore = await gcTracker.snapshot();
+  workerGc.count = 0;
+  workerGc.pauseNs = 0;
   const cpuBefore = cpuTimeNs();
   const start = process.hrtime.bigint();
   const checksum = await execute(o.threads, o.x, o.y, o.opaque, true);
   const elapsedNs = process.hrtime.bigint() - start;
   const cpuAfter = cpuTimeNs();
+  const gcAfter = await gcTracker.snapshot();
   const heapAfter = heapUsed();
 
   const operations = BigInt(o.x) * BigInt(o.y);
@@ -185,6 +228,8 @@ async function main() {
       ',"valid":' + (checksum === operations) +
       ',"elapsedNs":' + elapsedNs +
       ',"cpuTimeNs":' + (cpuAfter - cpuBefore) +
+      ',"gcCount":' + (gcAfter.count - gcBefore.count + workerGc.count) +
+      ',"gcPauseNs":' + (gcAfter.pauseNs - gcBefore.pauseNs + workerGc.pauseNs) +
       ',"peakMemoryBytes":' + peakMemoryBytes +
       ',"heapBeforeBytes":' + heapBefore +
       ',"heapAfterBytes":' + heapAfter +

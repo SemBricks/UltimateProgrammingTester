@@ -19,6 +19,35 @@ import threading
 import time
 import tracemalloc
 
+
+class GcMonitor:
+    """Garbage-collector activity (see benchmarks/README.md): counts runs of CPython's cyclic collector
+    and the time between their "start" and "stop" phases via gc.callbacks. The callbacks are
+    process-wide, so collections triggered by any thread are counted. Reference counting frees most
+    objects immediately and is not a collection."""
+
+    def __init__(self):
+        self.count = 0
+        self.pause_ns = 0
+        self._started = None
+
+    def _callback(self, phase, _info):
+        if phase == "start":
+            self._started = time.perf_counter_ns()
+        elif phase == "stop" and self._started is not None:
+            self.count += 1
+            self.pause_ns += time.perf_counter_ns() - self._started
+            self._started = None
+
+    def start(self):
+        gc.callbacks.append(self._callback)
+        return self
+
+    def stop(self):
+        if self._callback in gc.callbacks:
+            gc.callbacks.remove(self._callback)
+        return self
+
 ALGORITHMS = ("builtin", "quicksort", "mergesort", "radixsort", "bubblesort")
 
 
@@ -269,23 +298,25 @@ def copy_run(src, dst, lo, hi):
 
 
 def one_pass(n, seed, threads, algorithm, report):
-    """Generate, sort (timed) and verify. Returns (elapsedNs, cpuNs, valid, median)."""
+    """Generate, sort (timed) and verify. Returns (elapsedNs, cpuNs, valid, median, gc_monitor)."""
     data = generate(n, seed)
     expected_sum = sum(data) & 0xFFFFFFFF
     buffer = [0] * n if threads > 1 else None
     gc.collect()
 
     cpu_before = time.process_time_ns()
+    gc_monitor = GcMonitor().start()
     start = time.perf_counter_ns()
     result = parallel_sort(data, buffer, threads, algorithm, report)
     elapsed = time.perf_counter_ns() - start
+    gc_monitor.stop()
     cpu_after = time.process_time_ns()
 
     ordered = all(result[i] <= result[i + 1] for i in range(n - 1))
     valid = ordered and (sum(result) & 0xFFFFFFFF) == expected_sum
     median = result[n // 2]
     del data, buffer, result
-    return elapsed, cpu_after - cpu_before, valid, median
+    return elapsed, cpu_after - cpu_before, valid, median, gc_monitor
 
 
 def leak_check(n, seed, threads, algorithm):
@@ -342,7 +373,7 @@ def main():
     print("READY", flush=True)
     one_pass(min(20_000, o["n"]), o["seed"], o["threads"], o["algorithm"], False)  # warm-up
 
-    elapsed, cpu, valid, median = one_pass(o["n"], o["seed"], o["threads"], o["algorithm"], True)
+    elapsed, cpu, valid, median, gc_monitor = one_pass(o["n"], o["seed"], o["threads"], o["algorithm"], True)
     leaked = leak_check(o["n"], o["seed"], o["threads"], o["algorithm"])
     result = {
         "protocol": 1,
@@ -354,6 +385,8 @@ def main():
         "valid": valid,
         "elapsedNs": elapsed,
         "cpuTimeNs": cpu,
+        "gcCount": gc_monitor.count,
+        "gcPauseNs": gc_monitor.pause_ns,
         "heapBeforeBytes": 0,
         "heapAfterBytes": leaked,
         "leakedBytes": leaked,

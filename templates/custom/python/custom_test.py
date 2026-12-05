@@ -12,6 +12,35 @@ import threading
 import time
 import tracemalloc
 
+
+class GcMonitor:
+    """Garbage-collector activity (see benchmarks/README.md): counts runs of CPython's cyclic collector
+    and the time between their "start" and "stop" phases via gc.callbacks. The callbacks are
+    process-wide, so collections triggered by any thread are counted. Reference counting frees most
+    objects immediately and is not a collection."""
+
+    def __init__(self):
+        self.count = 0
+        self.pause_ns = 0
+        self._started = None
+
+    def _callback(self, phase, _info):
+        if phase == "start":
+            self._started = time.perf_counter_ns()
+        elif phase == "stop" and self._started is not None:
+            self.count += 1
+            self.pause_ns += time.perf_counter_ns() - self._started
+            self._started = None
+
+    def start(self):
+        gc.callbacks.append(self._callback)
+        return self
+
+    def stop(self):
+        if self._callback in gc.callbacks:
+            gc.callbacks.remove(self._callback)
+        return self
+
 # Isolated mode (-I) leaves the script folder off sys.path; add it so user.py can be imported.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
@@ -112,9 +141,11 @@ def main():
         gc.collect()
         print("PROGRESS 0 1", flush=True)
         cpu_before = time.process_time_ns()
+        gc_monitor = GcMonitor().start()
         start = time.perf_counter_ns()
         checksum = execute(o["n"], o["threads"])
         elapsed = time.perf_counter_ns() - start
+        gc_monitor.stop()
         cpu_after = time.process_time_ns()
         print("PROGRESS 1 1", flush=True)
 
@@ -142,6 +173,8 @@ def main():
         "valid": True,
         "elapsedNs": elapsed,
         "cpuTimeNs": cpu_after - cpu_before,
+        "gcCount": gc_monitor.count,
+        "gcPauseNs": gc_monitor.pause_ns,
         "heapBeforeBytes": 0,
         "heapAfterBytes": leaked,
         "leakedBytes": leaked,

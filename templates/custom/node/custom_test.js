@@ -5,6 +5,44 @@
 // BEFORE the timer — starting a V8 isolate costs tens of milliseconds, which is not part of your work.
 
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
+
+// Garbage-collector activity (see benchmarks/README.md). A PerformanceObserver only sees the
+// collections of its own isolate, so the main thread and every worker track their own and the
+// workers report theirs together with their result. GC entries are delivered asynchronously:
+// snapshot() waits one event-loop turn and drains pending entries so nothing is missed.
+const { PerformanceObserver } = require('node:perf_hooks');
+
+function createGcTracker() {
+  let count = 0;
+  let durationMs = 0;
+  const add = (entries) => {
+    for (const entry of entries) {
+      count++;
+      durationMs += entry.duration;
+    }
+  };
+  const observer = new PerformanceObserver((list) => add(list.getEntries()));
+  observer.observe({ entryTypes: ['gc'] });
+  const current = () => ({ count, pauseNs: Math.round(durationMs * 1e6) });
+  return {
+    current,
+    async snapshot() {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (typeof observer.takeRecords === 'function') add(observer.takeRecords());
+      return current();
+    },
+  };
+}
+
+const gcTracker = createGcTracker();
+// GC activity reported by workers for the measured section (reset right before the timer).
+const workerGc = { count: 0, pauseNs: 0 };
+function addWorkerGc(message) {
+  if (message && typeof message.gcCount === 'number') {
+    workerGc.count += message.gcCount;
+    workerGc.pauseNs += message.gcPauseNs;
+  }
+}
 const { work } = require('./user.js');
 
 if (typeof work !== 'function') {
@@ -21,16 +59,22 @@ if (!isMainThread) {
   // Worker: warm up, report ready, then run once when told to.
   const { n, thread, threads } = workerData;
   work(Math.min(n, 1000), 0, 1);
-  parentPort.on('message', () => {
+  parentPort.on('message', async () => {
+    const before = gcTracker.current();
+    let message;
     try {
-      const result = toBigInt(work(n, thread, threads));
-      parentPort.postMessage({ result: result.toString() });
+      message = { result: toBigInt(work(n, thread, threads)).toString() };
     } catch (error) {
-      parentPort.postMessage({ error: String(error && error.stack ? error.stack : error) });
+      message = { error: String(error && error.stack ? error.stack : error) };
     }
+    const after = await gcTracker.snapshot();
+    message.gcCount = after.count - before.count;
+    message.gcPauseNs = after.pauseNs - before.pauseNs;
+    parentPort.postMessage(message);
     parentPort.close();
   });
-  parentPort.postMessage({ ready: true });
+  // Drain the warm-up's GC entries first, so they never count towards the measured run.
+  gcTracker.snapshot().then(() => parentPort.postMessage({ ready: true }));
 } else {
   main().catch((error) => {
     process.stderr.write('ERROR ' + (error && error.message ? error.message : String(error)) + '\n');
@@ -98,6 +142,7 @@ function execute(workers) {
           reject(new Error('your work function threw: ' + m.error));
         } else if (m.result !== undefined) {
           result = BigInt(m.result);
+          addWorkerGc(m);
         }
       });
       worker.once('error', (error) => {
@@ -156,11 +201,15 @@ async function main() {
   const workers = await startPool(n, threads);
   const heapBefore = heapUsed();
   process.stdout.write('PROGRESS 0 1\n');
+  const gcBefore = await gcTracker.snapshot();
+  workerGc.count = 0;
+  workerGc.pauseNs = 0;
   const cpuBefore = cpuTimeNs();
   const start = process.hrtime.bigint();
   const checksum = await execute(workers);
   const elapsedNs = process.hrtime.bigint() - start;
   const cpuAfter = cpuTimeNs();
+  const gcAfter = await gcTracker.snapshot();
   process.stdout.write('PROGRESS 1 1\n');
   const heapAfter = heapUsed();
   workers.length = 0;
@@ -176,6 +225,8 @@ async function main() {
       ',"valid":true' +
       ',"elapsedNs":' + elapsedNs +
       ',"cpuTimeNs":' + (cpuAfter - cpuBefore) +
+      ',"gcCount":' + (gcAfter.count - gcBefore.count + workerGc.count) +
+      ',"gcPauseNs":' + (gcAfter.pauseNs - gcBefore.pauseNs + workerGc.pauseNs) +
       ',"peakMemoryBytes":' + peakMemoryBytes +
       ',"heapBeforeBytes":' + heapBefore +
       ',"heapAfterBytes":' + heapAfter +
