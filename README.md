@@ -119,6 +119,18 @@ scripts/publish.sh            # or scripts\publish.ps1 on Windows
 Produces self-contained folders in `publish/<rid>` (win-x64, linux-x64, linux-arm64). The customer does not need .NET
 installed; just start `UltimateProgrammingTester` (or `.exe`).
 
+## Testing on Linux (Docker)
+
+`docker/linux-gui/` contains a test desktop: Ubuntu with the published Linux build, viewable in your browser via
+noVNC (port bound to localhost only). See `docker/linux-gui/README.md`:
+
+```bash
+scripts/publish.sh linux-x64
+docker build -f docker/linux-gui/Dockerfile -t upt-linux-gui .
+docker run -d --name upt-linux-gui -p 127.0.0.1:6080:6080 --shm-size=1g -v upt-linux-data:/home/tester/.local/share upt-linux-gui
+# GUI: http://localhost:6080/vnc.html?autoconnect=1&resize=remote      CLI: docker exec -it upt-linux-gui upt list
+```
+
 ## Logs
 
 Everything shown in the app's log panel is also written to `logs/app-YYYY-MM-DD.log` in the data folder, including
