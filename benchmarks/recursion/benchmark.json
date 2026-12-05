@@ -1,0 +1,69 @@
+{
+  "id": "recursion",
+  "name": "Recursion (function calls & stack)",
+  "description": "Measures how expensive function calls and deep call stacks are: naive recursive Fibonacci (millions of tiny calls), the Ackermann function (thousands of nested calls deep) and the same Fibonacci with a manual stack instead of calls. Every run computes the function R times; multi-threaded runs split those repetitions over the threads.",
+  "strategyParameter": "strategy",
+  "workUnit": "computations",
+  "maxPlausibleOpsPerNsPerThread": 3,
+  "parameters": [
+    {
+      "key": "fib",
+      "label": "Fibonacci n",
+      "kind": "integer",
+      "default": "32",
+      "min": 1,
+      "max": 45,
+      "description": "Used by fibonacci and explicitstack. Every +1 makes it ~1.6× more work: 32 ≈ 7 million calls, 35 ≈ 30 million, 40 ≈ 331 million."
+    },
+    {
+      "key": "ackermann",
+      "label": "Ackermann m (computes A(3, m))",
+      "kind": "integer",
+      "default": "9",
+      "min": 0,
+      "max": 12,
+      "description": "Used by ackermann. Every +1 makes it ~4× more work and the call stack twice as deep: 9 ≈ 11 million calls, 4,094 deep; 12 ≈ 716 million calls, 32,766 deep."
+    },
+    {
+      "key": "repeat",
+      "label": "Repetitions per run (R)",
+      "kind": "integer",
+      "default": "16",
+      "min": 1,
+      "max": 1024,
+      "work": true,
+      "description": "How many times the function is computed. Multi-threaded runs share these repetitions over the threads."
+    },
+    {
+      "key": "strategy",
+      "label": "Strategy",
+      "kind": "choice",
+      "default": "fibonacci",
+      "defaultSelection": [ "fibonacci", "ackermann", "explicitstack" ],
+      "options": [ "fibonacci", "ackermann", "explicitstack" ],
+      "optionDescriptions": {
+        "fibonacci": "Naive recursive Fibonacci — millions of tiny function calls",
+        "ackermann": "The Ackermann function A(3, m) — very deep recursion (thousands of nested calls)",
+        "explicitstack": "The same Fibonacci work with a manual stack instead of function calls — shows what a call costs"
+      },
+      "description": "Compare fibonacci with explicitstack to see the price of a function call in each language; ackermann shows how each language copes with deep call stacks."
+    }
+  ],
+  "quickParameters": { "fib": "20", "ackermann": "5", "repeat": "1" },
+  "languageLimits": {
+    "python": {
+      "fib": { "max": 27, "reason": "Python function calls are slow: Fibonacci 32 × 16 repetitions is over 100 million Python calls (minutes). Lower Fibonacci n to 27 or less, or untick Python." },
+      "ackermann": { "max": 7, "reason": "Python function calls are slow: Ackermann 9 × 16 repetitions is about 180 million Python calls (minutes). Lower Ackermann m to 7 or less, or untick Python." }
+    }
+  },
+  "implementations": {
+    "csharp": { "path": "csharp", "entry": "Recursion", "mainFile": "Program.cs", "symbols": { "fibonacci": "Fib", "ackermann": "Ack", "explicitstack": "FibStack" } },
+    "rust": { "path": "rust", "entry": "recursion", "mainFile": "src/main.rs", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fib_stack" } },
+    "java": { "path": "java", "entry": "Recursion", "mainFile": "Recursion.java", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } },
+    "go": { "path": "go", "entry": "recursion", "mainFile": "main.go", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } },
+    "c": { "path": "c", "entry": "recursion", "mainFile": "recursion.c", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } },
+    "cpp": { "path": "cpp", "entry": "recursion", "mainFile": "recursion.cpp", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } },
+    "node": { "path": "node", "entry": "recursion", "mainFile": "recursion.js", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } },
+    "python": { "path": "python", "entry": "recursion", "mainFile": "recursion.py", "symbols": { "fibonacci": "fib", "ackermann": "ack", "explicitstack": "fibStack" } }
+  }
+}
