@@ -11,6 +11,13 @@
     <PackageVersion Include="Avalonia.Controls.DataGrid" Version="12.1.2" />
     <PackageVersion Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
     <PackageVersion Include="AvaloniaEdit.TextMate" Version="12.0.0" />
+    <!-- Newer HarfBuzz than Avalonia's default: the old native build clashes with the system libharfbuzz on Linux
+         (crash "free(): invalid pointer" on machines without a font cache). Pinned via transitive pinning. -->
+    <PackageVersion Include="HarfBuzzSharp" Version="15.0.0.100" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0.100" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.Win32" Version="15.0.0.100" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.macOS" Version="15.0.0.100" />
+    <PackageVersion Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="15.0.0.100" />
     <PackageVersion Include="xunit.v3" Version="4.0.4" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,4 @@
+# Only the published Linux build and the docker files are needed to build the test image.
+*
+!publish/linux-x64/**
+!docker/**
