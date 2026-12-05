@@ -59,6 +59,8 @@ public sealed class ReportGroup
     public double? CoresUsed => Succeeded.Select(r => r.CoresUsed).Where(v => v.HasValue).Select(v => v!.Value).DefaultIfEmpty().Average() is var c and > 0 ? c : null;
 }
 
+public sealed record InsightSection(string Title, IReadOnlyList<string> Items);
+
 /// <summary>All runs started together by one click on Run, with rankings and plain-language findings.</summary>
 public sealed class CycleReport
 {
@@ -112,12 +114,28 @@ public sealed class CycleReport
     public IReadOnlyList<ReportGroup> Ranked(MetricInfo metric) =>
         Groups.OrderBy(g => g.Median(metric) is null ? 1 : 0).ThenBy(g => g.Median(metric) ?? 0).ThenBy(g => g.Label).ToList();
 
-    /// <summary>Plain-language findings, most important first.</summary>
-    public IReadOnlyList<string> Insights(MetricInfo primary)
+    /// <summary>A copy of this report containing only the runs of one strategy (null = all).</summary>
+    public CycleReport WithStrategy(string? strategy)
     {
-        var insights = new List<string>();
+        if (strategy is null)
+        {
+            return this;
+        }
+
+        var runs = Runs.Where(r => r.Strategy == strategy).ToList();
+        return runs.Count == 0 ? this : new CycleReport(runs);
+    }
+
+    public IReadOnlyList<string> Strategies => Runs.Select(r => r.Strategy).OfType<string>().Distinct().ToList();
+
+    /// <summary>Plain-language findings grouped by topic, most important first.</summary>
+    public IReadOnlyList<InsightSection> Insights(MetricInfo primary)
+    {
+        var sections = new List<InsightSection>();
         var ranked = Ranked(primary).Where(g => g.Median(primary) is not null).ToList();
 
+        // Headline.
+        var headline = new List<string>();
         if (ranked.Count >= 1)
         {
             var best = ranked[0];
@@ -126,57 +144,97 @@ public sealed class CycleReport
             if (ranked.Count >= 2 && bestValue > 0)
             {
                 var second = ranked[1];
-                text += $" That is {Metrics.FormatRatio(second.Median(primary)!.Value / bestValue)} better than the runner-up ({second.Label}).";
+                text += $" That is {Metrics.FormatRatio(second.Median(primary)!.Value / bestValue)} better than the runner-up, {second.Label} ({primary.Format(second.Median(primary)!.Value)}).";
             }
 
-            insights.Add(text);
-
-            if (ranked.Count >= 3 && bestValue > 0)
+            headline.Add(text);
+            if (ranked.Count >= 3)
             {
                 var worst = ranked[^1];
-                insights.Add($"{worst.Label} came last with {primary.Format(worst.Median(primary)!.Value)} " +
-                    $"({Metrics.FormatRatio(worst.Median(primary)!.Value / bestValue)} the best result).");
+                headline.Add($"{worst.Label} came last with {primary.Format(worst.Median(primary)!.Value)}" +
+                    (bestValue > 0 ? $" ({Metrics.FormatRatio(worst.Median(primary)!.Value / bestValue)} the best result)." : "."));
             }
         }
 
+        var failed = Runs.Where(r => r.Status != RunStatus.Succeeded).ToList();
+        if (failed.Count > 0)
+        {
+            headline.Add($"{failed.Count} run(s) did not finish: " +
+                string.Join("; ", failed.Take(3).Select(r => $"{r.ConfigurationName} — {r.Status}: {r.Error}")));
+        }
+
+        Add("Headline", headline);
+
         // Multi-threading scaling.
+        var scaling = new List<string>();
         foreach (var pair in Groups.GroupBy(g => g.ConfigStrategyKey))
         {
             var single = pair.FirstOrDefault(g => g.Threads == 1);
             var multi = pair.Where(g => g.Threads > 1).MaxBy(g => g.Threads);
-            if (single?.Median(Metrics.Speed) is { } t1 && multi?.Median(Metrics.Speed) is { } tn && tn > 0)
+            if (single?.Median(Metrics.Speed) is not { } t1 || multi?.Median(Metrics.Speed) is not { } tn || tn <= 0)
             {
-                var speedup = t1 / tn;
-                var name = string.Join(" · ", new[] { single.Configuration, single.Strategy }.Where(s => !string.IsNullOrEmpty(s)));
-                var cores = multi.CoresUsed is { } c ? $", keeping {c:0.0} cores busy on average" : string.Empty;
-                insights.Add(speedup >= 1.1
-                    ? $"Multi-threading made {name} {Metrics.FormatRatio(speedup)} faster on {multi.Threads} threads " +
-                      $"({speedup / multi.Threads:P0} scaling efficiency{cores})."
-                    : $"Multi-threading did not help {name} ({Metrics.FormatRatio(speedup)} on {multi.Threads} threads) — " +
-                      "the work per thread is probably too small to outweigh starting the threads.");
+                continue;
+            }
+
+            var speedup = t1 / tn;
+            var name = string.Join(" · ", new[] { single.Configuration, single.Strategy }.Where(s => !string.IsNullOrEmpty(s)));
+            var cores = multi.CoresUsed is { } c ? $" It kept {c:0.0} cores busy on average." : string.Empty;
+            if (speedup >= 1.15)
+            {
+                scaling.Add($"{name}: {Metrics.FormatRatio(speedup)} faster with {multi.Threads} threads " +
+                    $"({speedup / multi.Threads:P0} of the ideal {multi.Threads}× speed-up).{cores}");
+            }
+            else if (speedup <= 0.87)
+            {
+                scaling.Add($"{name}: {Metrics.FormatRatio(1 / speedup)} slower with {multi.Threads} threads — the work itself took almost no time, " +
+                    "so starting and coordinating the threads cost more than it saved.");
+            }
+            else
+            {
+                scaling.Add($"{name}: no real gain from {multi.Threads} threads ({Metrics.FormatMs(t1)} vs {Metrics.FormatMs(tn)}).");
             }
         }
 
+        if (scaling.Count > 0 && Environment.ProcessorCount > 2)
+        {
+            scaling.Add("Tip: on CPUs with hyper-threading/SMT, two threads share one physical core, so the ideal speed-up is roughly the number of physical cores, not threads.");
+        }
+
+        Add("Multi-threading", scaling);
+
         // Strategy comparison.
+        var strategies = new List<string>();
         foreach (var pair in Groups.Where(g => g.Strategy is not null).GroupBy(g => g.ConfigThreadsKey))
         {
             var byStrategy = pair.Where(g => g.Median(Metrics.Speed) is > 0).OrderBy(g => g.Median(Metrics.Speed)).ToList();
-            if (byStrategy.Count >= 2)
+            if (byStrategy.Count < 2)
             {
-                var fast = byStrategy[0];
-                var slow = byStrategy[^1];
-                var ratio = slow.Median(Metrics.Speed)!.Value / fast.Median(Metrics.Speed)!.Value;
-                var text = $"{fast.Configuration} ({fast.ThreadsText}): strategy '{fast.Strategy}' was {Metrics.FormatRatio(ratio)} faster than '{slow.Strategy}'.";
-                if (ratio >= 50)
-                {
-                    text += " A difference this large means the compiler skipped most of the work — open the Code tab to see the machine code.";
-                }
+                continue;
+            }
 
-                insights.Add(text);
+            var fast = byStrategy[0];
+            var slow = byStrategy[^1];
+            var ratio = slow.Median(Metrics.Speed)!.Value / fast.Median(Metrics.Speed)!.Value;
+            var prefix = $"{fast.Configuration} ({fast.ThreadsText})";
+            if (ratio < 1.15)
+            {
+                strategies.Add($"{prefix}: '{fast.Strategy}' and '{slow.Strategy}' performed the same (within 15%) — this compiler did not take a shortcut.");
+            }
+            else if (ratio >= 50)
+            {
+                strategies.Add($"{prefix}: '{fast.Strategy}' was {Metrics.FormatRatio(ratio)} faster than '{slow.Strategy}'. " +
+                    "A difference this large means the compiler skipped most of the work — compare the machine code in the Code tab.");
+            }
+            else
+            {
+                strategies.Add($"{prefix}: '{fast.Strategy}' was {Metrics.FormatRatio(ratio)} faster than '{slow.Strategy}'.");
             }
         }
 
-        // Memory footprint.
+        Add("Strategies", strategies);
+
+        // Memory.
+        var memoryFindings = new List<string>();
         var memory = Ranked(Metrics.PeakMemory).Where(g => g.Median(Metrics.PeakMemory) is > 0).ToList();
         if (memory.Count >= 2)
         {
@@ -185,29 +243,34 @@ public sealed class CycleReport
             var ratio = high.Median(Metrics.PeakMemory)!.Value / low.Median(Metrics.PeakMemory)!.Value;
             if (ratio >= 1.5)
             {
-                insights.Add($"{high.LanguageName} needed {Metrics.FormatRatio(ratio)} more memory than {low.LanguageName} " +
+                memoryFindings.Add($"{high.LanguageName} needed {Metrics.FormatRatio(ratio)} more memory than {low.LanguageName} " +
                     $"({Metrics.FormatBytes(high.Median(Metrics.PeakMemory)!.Value)} vs {Metrics.FormatBytes(low.Median(Metrics.PeakMemory)!.Value)}). " +
-                    "For a test that allocates almost nothing, this is mostly the size of the runtime itself (JIT, garbage collector, VM).");
+                    "For a test that allocates almost nothing, this is mostly the size of the runtime itself (JIT compiler, garbage collector, VM).");
+            }
+            else
+            {
+                memoryFindings.Add("All languages used a similar amount of memory.");
             }
         }
 
-        // Leaks.
         var leaky = Groups.Where(g => g.Median(Metrics.Leaked) is > NegligibleLeakBytes).ToList();
         if (Groups.Any(g => g.Median(Metrics.Leaked) is not null))
         {
-            insights.Add(leaky.Count == 0
-                ? "No memory leaks: every run released (practically) all memory after the test. Small amounts (under 64 KB) are runtime bookkeeping, e.g. thread or goroutine structures kept for reuse — not a leak in the test code."
+            memoryFindings.Add(leaky.Count == 0
+                ? "No memory leaks: every run gave back (practically) all memory after the test. Small amounts (under 64 KB) are runtime bookkeeping, e.g. thread or goroutine structures kept for reuse — not a leak in the test code."
                 : $"Possible leaks: {string.Join("; ", leaky.Select(g => $"{g.Label} kept {Metrics.FormatBytes(g.Median(Metrics.Leaked)!.Value)}"))}.");
         }
 
-        var failed = Runs.Where(r => r.Status != RunStatus.Succeeded).ToList();
-        if (failed.Count > 0)
-        {
-            insights.Add($"{failed.Count} run(s) did not finish: " +
-                string.Join("; ", failed.Take(3).Select(r => $"{r.ConfigurationName} — {r.Status}: {r.Error}")));
-        }
+        Add("Memory", memoryFindings);
+        return sections;
 
-        return insights;
+        void Add(string title, List<string> items)
+        {
+            if (items.Count > 0)
+            {
+                sections.Add(new InsightSection(title, items));
+            }
+        }
     }
 
     private static string FormatParameter(string value) =>

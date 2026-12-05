@@ -263,6 +263,17 @@ public sealed class CodePaneViewModel : ViewModelBase
         RefreshMeasurements();
     }
 
+    /// <summary>Rough size of the compiled code: lines that are instructions (not labels, comments or directives).</summary>
+    private static string CountInstructions(string text)
+    {
+        var count = text.Split('\n')
+            .Select(l => l.Trim())
+            .Count(l => l.Length > 0 && !l.EndsWith(':') && !l.StartsWith(';') && !l.StartsWith("//", StringComparison.Ordinal) &&
+                        !l.StartsWith('.') && !l.StartsWith('#') && !l.StartsWith("Code:", StringComparison.Ordinal) &&
+                        !l.StartsWith("--", StringComparison.Ordinal) && !l.StartsWith("==", StringComparison.Ordinal) && char.IsLetterOrDigit(l[0]));
+        return count > 0 ? $"  ·  {count} instruction lines in total" : string.Empty;
+    }
+
     private async Task ShowCompiledAsync()
     {
         var benchmark = _owner.Benchmark;
@@ -300,7 +311,7 @@ public sealed class CodePaneViewModel : ViewModelBase
                 return await toolchain.DisassembleAsync(benchmark, version, settings, strategy, progress, token);
             }, token);
 
-            CompiledTitle = listing.Title;
+            CompiledTitle = listing.Title + CountInstructions(listing.Text);
             CompiledText = string.IsNullOrWhiteSpace(listing.Text) ? "(no output)" : listing.Text;
             CompiledNote = listing.Note;
             configuration.Toolchain.RefreshInstalledFlags(updateStatus: false);

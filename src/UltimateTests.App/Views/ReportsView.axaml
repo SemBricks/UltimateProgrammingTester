@@ -67,17 +67,47 @@
             </StackPanel>
           </Border>
 
+          <!-- Strategy filter -->
+          <Border Classes="card" IsVisible="{Binding HasStrategyFilter}">
+            <StackPanel Spacing="6">
+              <TextBlock FontWeight="SemiBold" Text="Show which strategy?" />
+              <ListBox ItemsSource="{Binding StrategyFilters}" SelectedItem="{Binding SelectedStrategy}" Background="Transparent">
+                <ListBox.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel />
+                  </ItemsPanelTemplate>
+                </ListBox.ItemsPanel>
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="x:String">
+                    <TextBlock Text="{Binding}" Margin="6,2" />
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Classes="hint"
+                         Text="Strategies do different amounts of real work, so compare languages within one strategy for a fair picture. “All strategies” shows how much each strategy matters." />
+            </StackPanel>
+          </Border>
+
           <!-- Findings -->
           <Border Classes="card">
-            <StackPanel Spacing="6">
-              <TextBlock FontWeight="SemiBold" FontSize="15" Text="Findings" />
+            <StackPanel Spacing="4">
+              <TextBlock FontWeight="SemiBold" FontSize="16" Text="Findings" />
               <ItemsControl ItemsSource="{Binding Insights}">
                 <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="x:String">
-                    <Grid ColumnDefinitions="18,*" Margin="0,3">
-                      <TextBlock Text="•" />
-                      <TextBlock Grid.Column="1" Text="{Binding}" TextWrapping="Wrap" />
-                    </Grid>
+                  <DataTemplate x:DataType="rep:InsightSection">
+                    <StackPanel Margin="0,6,0,0" Spacing="2">
+                      <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Opacity="0.85" />
+                      <ItemsControl ItemsSource="{Binding Items}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="x:String">
+                            <Grid ColumnDefinitions="18,*" Margin="0,2">
+                              <TextBlock Text="•" />
+                              <TextBlock Grid.Column="1" Text="{Binding}" TextWrapping="Wrap" />
+                            </Grid>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
                   </DataTemplate>
                 </ItemsControl.ItemTemplate>
               </ItemsControl>

@@ -12,6 +12,9 @@ public sealed class ReportsViewModel : ViewModelBase
     private readonly Action<Guid?> _deleteCycle;
     private CycleReport? _selectedCycle;
     private MetricInfo _selectedMetric = Metrics.Speed;
+    private string _selectedStrategy = AllStrategies;
+
+    public const string AllStrategies = "All strategies";
 
     public ReportsViewModel(Action<Guid?> deleteCycle)
     {
@@ -27,7 +30,21 @@ public sealed class ReportsViewModel : ViewModelBase
 
     public ObservableCollection<CycleReport> Cycles { get; } = [];
     public IReadOnlyList<MetricInfo> MetricChoices => Metrics.All;
-    public ObservableCollection<string> Insights { get; } = [];
+    public ObservableCollection<InsightSection> Insights { get; } = [];
+    public ObservableCollection<string> StrategyFilters { get; } = [];
+    public bool HasStrategyFilter => StrategyFilters.Count > 2;
+
+    public string SelectedStrategy
+    {
+        get => _selectedStrategy;
+        set
+        {
+            if (value is not null && SetField(ref _selectedStrategy, value))
+            {
+                Rebuild();
+            }
+        }
+    }
     public ObservableCollection<WinnerCardViewModel> Winners { get; } = [];
     public ObservableCollection<ChartViewModel> Charts { get; } = [];
     public ObservableCollection<ResultRowViewModel> Runs { get; } = [];
@@ -44,6 +61,10 @@ public sealed class ReportsViewModel : ViewModelBase
             if (SetField(ref _selectedCycle, value))
             {
                 OnPropertyChanged(nameof(HasSelection));
+                StrategyFilters.ReplaceAll(new[] { AllStrategies }.Concat(value?.Strategies ?? []));
+                OnPropertyChanged(nameof(HasStrategyFilter));
+                _selectedStrategy = AllStrategies;
+                OnPropertyChanged(nameof(SelectedStrategy));
                 Rebuild();
             }
         }
@@ -85,7 +106,7 @@ public sealed class ReportsViewModel : ViewModelBase
 
     private void Rebuild()
     {
-        var report = SelectedCycle;
+        var report = SelectedCycle?.WithStrategy(SelectedStrategy == AllStrategies ? null : SelectedStrategy);
         if (report is null)
         {
             Insights.Clear();

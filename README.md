@@ -3,7 +3,8 @@
 A desktop app (Windows + Linux) that measures how fast and how memory-efficient programming languages are,
 by running the **same test** in each language, on **selectable runtime versions** and **settings**.
 
-Currently supported: **C# (.NET 6 – 11)** and **Rust (1.70 – latest, beta, nightly)**.
+Currently supported: **C# (.NET 6 – 11)**, **Rust (1.70 – latest, beta, nightly)**, **Java (Eclipse Temurin 11 – latest)**
+and **Go (1.18 – latest)**.
 
 ## Features
 
@@ -11,14 +12,22 @@ Currently supported: **C# (.NET 6 – 11)** and **Rust (1.70 – latest, beta, n
   own data folder. Nothing is installed system-wide and the user does not need admin rights.
 - **Every version selectable** – pick e.g. .NET 8 vs 10 vs 11, or Rust 1.85 vs stable vs nightly.
 - **Settings per language** – .NET: GC mode, concurrent GC, tiered compilation, dynamic PGO.
-  Rust: opt-level, LTO, codegen units, target-cpu.
+  Rust: opt-level, LTO, codegen units, target-cpu. Java: garbage collector, JIT mode, max heap.
+  Go: GOGC, optimizations on/off, GOAMD64 level. Every language/version/settings combination is an editable card;
+  duplicate a card to compare two variants of the same language.
 - **Runs in a separate process** – each test is a separate project, built with the chosen toolchain and started as a
   child process. The UI stays responsive, runs can be cancelled at any time, and runs are executed one after another
   so they never disturb each other's measurements.
-- **Single- and multi-threaded** – multi-threaded uses all cores − 1.
+- **Single- and multi-threaded** – pick any thread count from 2 up to all cores − 1 with a slider.
+- **Strategies** – tests can have alternative implementations (e.g. `opaque` vs `plain`); tick several to compare them.
 - **Batch comparisons** – tick multiple language/version/settings configurations and run them all, optionally
   repeated N times. A live comparison shows the fastest first.
-- **Results** – sortable grid, persisted between sessions, exportable to CSV.
+- **Reports per test cycle** – every click on Run produces a report: plain-language findings (winner, multi-threading
+  scaling, strategy differences, memory, leaks), winner tiles and a bar chart per metric. Choose what matters most
+  (time, total time, CPU time, peak memory, leaks, allocations) and the whole report re-ranks; filter by strategy.
+- **Code view** – two panes side by side: the source of each strategy, its measured performance, and the machine code
+  the compiler produced (C#: JIT disassembly, Rust: LLVM assembly, Go: compiler assembly, Java: bytecode + JIT events).
+- **All runs** – sortable grid of every run, persisted between sessions, exportable to CSV.
 
 ## Measurements
 
@@ -26,6 +35,7 @@ Currently supported: **C# (.NET 6 – 11)** and **Rust (1.70 – latest, beta, n
 |---|---|
 | Elapsed | Time of the measured section only, reported by the test itself (excludes process start-up). |
 | Process | Wall time of the whole process incl. runtime start-up/JIT, measured by the app. |
+| CPU time | Processor time of all threads during the measured section; CPU time ÷ elapsed = cores kept busy. |
 | Peak memory | Peak working set / resident set of the process, reported by the OS. |
 | Sampled peak | Peak working set observed by the app while polling the process (cross-check). |
 | Leaked | Heap bytes still held after the test finished and cleaned up, relative to a baseline taken right before the test. C#: managed heap after full GC. Rust: live bytes from a counting allocator. |
@@ -88,9 +98,10 @@ Override with the `UPT_DATA_DIR` environment variable. Contains `runtimes/`, `wo
 ## Security
 
 - Downloads are **HTTPS-only** and restricted to an allow-list of official hosts (Microsoft .NET CDN,
-  `static.rust-lang.org`); every redirect hop is re-checked.
+  `static.rust-lang.org`, Adoptium API + its GitHub release hosts, `go.dev` / `dl.google.com`); every redirect hop is re-checked.
 - Every downloaded binary is **hash-verified** before use: .NET SDKs against the SHA-512 in Microsoft's release
-  metadata, `rustup-init` against its published SHA-256; rustup verifies all toolchain components it installs.
+  metadata, `rustup-init` against its published SHA-256 (rustup verifies all components it installs), JDKs against
+  the SHA-256 from the Adoptium API, Go against the SHA-256 from go.dev.
 - Archive extraction rejects path-traversal entries; deletes are restricted to the app's own data folder.
 - Child processes are started without a shell (argument lists, no string concatenation), user input (versions,
   parameters, settings) is validated against strict allow-lists, and environment variables that could inject code
