@@ -200,7 +200,13 @@ public sealed class CycleReport
             var speedup = t1 / tn;
             var name = string.Join(" · ", new[] { single.Configuration, single.Strategy }.Where(s => !string.IsNullOrEmpty(s)));
             var cores = multi.CoresUsed is { } c ? $" It kept {c:0.0} cores busy on average." : string.Empty;
-            if (speedup >= 1.15)
+            if (speedup > multi.Threads * 1.2)
+            {
+                scaling.Add($"{name}: {Metrics.FormatRatio(speedup)} faster with {multi.Threads} threads — more than the ideal {multi.Threads}×. " +
+                    "Splitting the data made the algorithm itself do less work (e.g. an n² algorithm on 1/" + multi.Threads +
+                    " of the data does far fewer steps), so this is not a fair threading comparison.");
+            }
+            else if (speedup >= 1.15)
             {
                 scaling.Add($"{name}: {Metrics.FormatRatio(speedup)} faster with {multi.Threads} threads " +
                     $"({speedup / multi.Threads:P0} of the ideal {multi.Threads}× speed-up).{cores}");
