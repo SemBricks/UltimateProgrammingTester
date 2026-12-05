@@ -47,7 +47,7 @@
     }
   ],
   "quickParameters": {
-    "n": "200000"
+    "n": "20000"
   },
   "implementations": {
     "csharp": {
