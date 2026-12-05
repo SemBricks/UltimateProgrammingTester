@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <!-- Bump to net11.0 once the .NET 11 SDK is installed on the build machine. -->
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <AnalysisLevel>latest</AnalysisLevel>
+
+    <!-- Supply-chain safety: audit direct + transitive packages, fail the build on known vulnerabilities. -->
+    <NuGetAudit>true</NuGetAudit>
+    <NuGetAuditMode>all</NuGetAuditMode>
+    <NuGetAuditLevel>low</NuGetAuditLevel>
+    <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904;nullable</WarningsAsErrors>
+
+    <Product>Ultimate Programming Tester</Product>
+    <Company>SemBricks</Company>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>

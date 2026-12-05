@@ -1,0 +1,24 @@
+# Build output
+bin/
+obj/
+target/
+artifacts/
+publish/
+*.user
+.vs/
+.vscode/
+.idea/
+
+# Local SDKs / tools
+.dotnet/
+.tools/
+
+# Secrets — never commit
+.env
+.env.*
+*.pfx
+*.p12
+*.key
+*.pem
+secrets.json
+appsettings.*.local.json

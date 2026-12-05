@@ -1,0 +1,35 @@
+{
+  "id": "count-loop",
+  "name": "Count X times to Y",
+  "description": "Counts from 0 to Y, repeated X times (X × Y increments in total). In multi-threaded mode the X repetitions are split evenly over the worker threads.",
+  "parameters": [
+    {
+      "key": "x",
+      "label": "Repetitions (X)",
+      "kind": "integer",
+      "default": "1000000",
+      "min": 1,
+      "max": 1000000000
+    },
+    {
+      "key": "y",
+      "label": "Count to (Y)",
+      "kind": "integer",
+      "default": "1000000",
+      "min": 1,
+      "max": 1000000000
+    },
+    {
+      "key": "mode",
+      "label": "Loop mode",
+      "kind": "choice",
+      "default": "opaque",
+      "options": [ "opaque", "plain" ],
+      "description": "opaque: every increment is a real memory read+write (volatile), so no compiler can skip the work — fair comparison. plain: an ordinary counter; optimizing compilers may collapse the loop (shows optimizer strength)."
+    }
+  ],
+  "implementations": {
+    "csharp": { "path": "csharp", "entry": "CountLoop" },
+    "rust": { "path": "rust", "entry": "count_loop" }
+  }
+}
