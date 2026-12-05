@@ -134,8 +134,16 @@ public sealed class LeakThresholdTests
         Assert.Contains(Memory(Run(40_000_000, 1_043_000_000, Guid.NewGuid())), i => i.StartsWith("Possible leaks", StringComparison.Ordinal));
 
     [Fact]
-    public void WithoutAllocationFigureThe64KbRuleApplies() =>
+    public void WithoutAllocationOrPeakFigureThe64KbRuleApplies() =>
         Assert.Contains(Memory(Run(106_000, null, Guid.NewGuid())), i => i.StartsWith("Possible leaks", StringComparison.Ordinal));
+
+    [Fact]
+    public void RuntimeBookkeepingRelativeToPeakMemoryIsNotALeak()
+    {
+        var run = Run(91_000, null, Guid.NewGuid());
+        run.PeakMemoryBytes = 78_000_000;
+        Assert.Contains(Memory(run), i => i.StartsWith("No memory leaks", StringComparison.Ordinal));
+    }
 }
 
 public sealed class SlowdownReasonTests

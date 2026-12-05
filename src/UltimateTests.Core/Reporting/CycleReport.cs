@@ -363,14 +363,15 @@ public sealed class CycleReport
         }
 
         // A real leak grows with the work; runtimes keep a little bookkeeping (thread/goroutine structures) for reuse.
-        // So only flag what exceeds 64 KB AND 0.05% of everything the run allocated.
+        // So only flag what exceeds 64 KB AND 0.05% of everything the run allocated AND 0.2% of the process's peak memory
+        // (the last one covers runtimes that can't report allocations, e.g. Node.js).
         static double LeakThreshold(ReportGroup g) =>
-            Math.Max(NegligibleLeakBytes, (g.Median(Metrics.Allocated) ?? 0) * 0.0005);
+            Math.Max(NegligibleLeakBytes, Math.Max((g.Median(Metrics.Allocated) ?? 0) * 0.0005, (g.Median(Metrics.PeakMemory) ?? 0) * 0.002));
         var leaky = Groups.Where(g => g.Median(Metrics.Leaked) is { } leaked && leaked > LeakThreshold(g)).ToList();
         if (Groups.Any(g => g.Median(Metrics.Leaked) is not null))
         {
             memoryFindings.Add(leaky.Count == 0
-                ? "No memory leaks: every run gave back (practically) all memory after the test. Small amounts (under 64 KB, or under 0.05% of all memory the run allocated) are runtime bookkeeping, e.g. thread or goroutine structures kept for reuse — not a leak in the test code."
+                ? "No memory leaks: every run gave back (practically) all memory after the test. Small amounts (under 64 KB, or tiny compared with what the run allocated or its peak memory) are runtime bookkeeping, e.g. thread or goroutine structures kept for reuse — not a leak in the test code."
                 : $"Possible leaks: {string.Join("; ", leaky.Select(g => $"{g.Label} kept {Metrics.FormatBytes(g.Median(Metrics.Leaked)!.Value)}"))}.");
         }
 
