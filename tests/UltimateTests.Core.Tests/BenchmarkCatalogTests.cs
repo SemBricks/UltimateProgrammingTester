@@ -58,3 +58,24 @@ public sealed class BenchmarkCatalogTests
         Assert.Contains(benchmark.Parameters, p => p.Work);
     }
 }
+
+public sealed class StrategyLimitTests
+{
+    private static BenchmarkDefinition Sort() =>
+        BenchmarkCatalog.Load(Path.Combine(AppContext.BaseDirectory, "benchmarks")).Single(b => b.Id == "sort");
+
+    [Fact]
+    public void BubbleSortIsRefusedForLargeN()
+    {
+        var ex = Assert.Throws<ArgumentException>(() =>
+            Sort().NormalizeParameters(new Dictionary<string, string> { ["n"] = "10000000", ["algorithm"] = "bubblesort" }));
+        Assert.Contains("n²", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BubbleSortIsAllowedForSmallNAndOtherStrategiesForLargeN()
+    {
+        Sort().NormalizeParameters(new Dictionary<string, string> { ["n"] = "100000", ["algorithm"] = "bubblesort" });
+        Sort().NormalizeParameters(new Dictionary<string, string> { ["n"] = "10000000", ["algorithm"] = "radixsort" });
+    }
+}

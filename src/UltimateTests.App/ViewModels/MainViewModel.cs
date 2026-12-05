@@ -439,6 +439,19 @@ public sealed class MainViewModel : ViewModelBase
             return new Plan([], ex.Message);
         }
 
+        // Strategy-specific limits (e.g. bubble sort only for small N) — show them before anything runs.
+        foreach (var strategy in strategies)
+        {
+            try
+            {
+                benchmark.NormalizeParameters(new Dictionary<string, string>(baseParameters) { [benchmark.StrategyParameter!] = strategy });
+            }
+            catch (ArgumentException ex)
+            {
+                return new Plan([], $"{strategy}: {ex.Message}");
+            }
+        }
+
         if (!int.TryParse(Repetitions, NumberStyles.None, CultureInfo.InvariantCulture, out var repetitions) || repetitions is < 1 or > 1000)
         {
             return new Plan([], "Repetitions must be a whole number between 1 and 1000.");

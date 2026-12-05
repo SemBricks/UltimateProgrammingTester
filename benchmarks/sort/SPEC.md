@@ -49,6 +49,48 @@ quickSort(a, lo, hi):
   allows it. Wrap each strategy's function(s) in `// <strategy:builtin>` … `// </strategy:builtin>` and
   `// <strategy:quicksort>` … `// </strategy:quicksort>` markers.
 
+* `mergesort` — bottom-up merge sort, function `mergeSort` (C#: `MergeSort`, Rust: `merge_sort`) on a[lo..hi);
+  the scratch buffer (hi-lo ints) is allocated INSIDE the function (part of the algorithm's cost):
+```
+mergeSort(a, lo, hi):
+  len = hi - lo; if len < 2: return
+  for s = lo; s < hi; s += 32: insertion sort a[s .. min(s+32, hi))
+  src = a[lo..hi) ; dst = tmp (len ints)
+  width = 32
+  while width < len:
+    for left = 0; left < len; left += 2*width:
+      mid = min(left + width, len); right = min(left + 2*width, len)
+      merge src[left..mid) and src[mid..right) into dst[left..right)   (take left on ties: <=)
+    swap(src, dst); width *= 2
+  if src is tmp: copy tmp back into a[lo..hi)
+```
+* `radixsort` — LSD radix sort, function `radixSort` (C#: `RadixSort`, Rust: `radix_sort`) on a[lo..hi); values
+  are non-negative 31-bit, so exactly 4 passes over bytes (shift 0, 8, 16, 24); scratch buffer (hi-lo ints)
+  allocated INSIDE the function:
+```
+radixSort(a, lo, hi):
+  len = hi - lo; src = a[lo..hi); dst = tmp
+  for shift in 0, 8, 16, 24:
+    count[256] = 0;  for v in src: count[(v >> shift) & 255]++
+    exclusive prefix sum over count (pos[k] = sum of count[0..k))
+    for v in src (in order): dst[pos[(v >> shift) & 255]++] = v
+    swap(src, dst)
+  (after 4 passes the result is back in a[lo..hi) — no copy needed)
+```
+* `bubblesort` — function `bubbleSort` (C#: `BubbleSort`, Rust: `bubble_sort`) on a[lo..hi), with early exit:
+```
+bubbleSort(a, lo, hi):
+  for end = hi; end > lo + 1; end--:
+    swapped = false
+    for i = lo; i < end - 1; i++:
+      if a[i] > a[i+1]: swap(a[i], a[i+1]); swapped = true
+    if not swapped: break
+```
+  The host refuses bubblesort for N > 100,000 (`strategyLimits` in benchmark.json); implementations need no limit.
+
+Every strategy is used for the per-chunk sort; the multi-threaded merge rounds are the same for all strategies.
+Wrap each in `// <strategy:NAME>` … `// </strategy:NAME>` markers and mark the functions non-inlinable.
+
 ## Verification (after the timer)
 `valid` = array is non-decreasing AND sum32 of the result == sum32 of the input.
 `checksum` = the median value `a[N/2]` (identical in every language for the same N and seed).

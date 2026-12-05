@@ -17,6 +17,12 @@ public sealed class BenchmarkDefinition
     /// <summary>What one unit of work is called (e.g. "increments"), used for the workload estimate.</summary>
     public string WorkUnit { get; init; } = "operations";
 
+    /// <summary>
+    /// Per-strategy parameter limits, e.g. bubble sort only up to N = 100,000:
+    /// strategy → parameter key → limit.
+    /// </summary>
+    public Dictionary<string, Dictionary<string, StrategyLimit>>? StrategyLimits { get; init; }
+
     /// <summary>A tiny workload used for warm-up runs (e.g. capturing JIT output).</summary>
     public Dictionary<string, string>? QuickParameters { get; init; }
 
@@ -95,6 +101,27 @@ public sealed class BenchmarkDefinition
         return string.Join("\n", block.Select(l => l.Length >= indent ? l[indent..] : l.TrimStart()));
     }
 
+    /// <summary>Throws when a parameter exceeds the limit of the selected strategy (e.g. bubble sort with a huge N).</summary>
+    private void CheckStrategyLimits(IReadOnlyDictionary<string, string> parameters)
+    {
+        if (StrategyParameter is null || StrategyLimits is null ||
+            !parameters.TryGetValue(StrategyParameter, out var strategy) ||
+            !StrategyLimits.TryGetValue(strategy, out var limits))
+        {
+            return;
+        }
+
+        foreach (var (key, limit) in limits)
+        {
+            if (limit.Max is { } max && parameters.TryGetValue(key, out var raw) &&
+                long.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, out var value) && value > max)
+            {
+                var label = Parameters.FirstOrDefault(p => p.Key == key)?.Label ?? key;
+                throw new ArgumentException(limit.Reason ?? $"Strategy '{strategy}' allows {label} up to {max:N0}.");
+            }
+        }
+    }
+
     public string? GetSymbol(string languageId, string strategy) =>
         Implementations.TryGetValue(languageId, out var impl) && impl.Symbols is not null && impl.Symbols.TryGetValue(strategy, out var symbol)
             ? symbol
@@ -121,8 +148,15 @@ public sealed class BenchmarkDefinition
             }
         }
 
+        CheckStrategyLimits(result);
         return result;
     }
+}
+
+public sealed class StrategyLimit
+{
+    public long? Max { get; init; }
+    public string? Reason { get; init; }
 }
 
 public sealed class BenchmarkParameter

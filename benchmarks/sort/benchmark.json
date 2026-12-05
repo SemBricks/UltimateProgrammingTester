@@ -29,22 +29,118 @@
       "label": "Strategy",
       "kind": "choice",
       "default": "builtin",
-      "options": [ "builtin", "quicksort" ],
+      "options": [
+        "builtin",
+        "quicksort",
+        "mergesort",
+        "radixsort",
+        "bubblesort"
+      ],
       "optionDescriptions": {
         "builtin": "The language's standard-library sort — what you would normally use",
-        "quicksort": "The same hand-written quicksort in every language — a fair language comparison"
+        "quicksort": "The same hand-written quicksort in every language — a fair language comparison",
+        "mergesort": "Bottom-up merge sort — always n·log n, needs an extra buffer",
+        "radixsort": "LSD radix sort, 4 passes of 8 bits — no comparisons at all",
+        "bubblesort": "Bubble sort — n², only for small N (max 100,000); shows why algorithms matter"
       },
-      "description": "builtin compares how good each language's standard library is; quicksort compares the languages themselves on identical code."
+      "description": "builtin compares each language's standard library; the other strategies are identical hand-written algorithms in every language, so they compare the languages themselves."
     }
   ],
-  "quickParameters": { "n": "200000" },
+  "quickParameters": {
+    "n": "200000"
+  },
   "implementations": {
-    "csharp": { "path": "csharp", "entry": "SortBench", "mainFile": "Program.cs", "symbols": { "builtin": "SortBuiltin", "quicksort": "QuickSort" } },
-    "rust": { "path": "rust", "entry": "sort_bench", "mainFile": "src/main.rs", "symbols": { "builtin": "sort_builtin", "quicksort": "quick_sort" } },
-    "java": { "path": "java", "entry": "SortBench", "mainFile": "SortBench.java", "symbols": { "builtin": "sortBuiltin", "quicksort": "quickSort" } },
-    "go": { "path": "go", "entry": "sort_bench", "mainFile": "main.go", "symbols": { "builtin": "sortBuiltin", "quicksort": "quickSort" } },
-    "c": { "path": "c", "entry": "sort_bench", "mainFile": "sort_bench.c", "symbols": { "builtin": "sortBuiltin", "quicksort": "quickSort" } },
-    "cpp": { "path": "cpp", "entry": "sort_bench", "mainFile": "sort_bench.cpp", "symbols": { "builtin": "sortBuiltin", "quicksort": "quickSort" } },
-    "node": { "path": "node", "entry": "sort_bench", "mainFile": "sort_bench.js", "symbols": { "builtin": "sortBuiltin", "quicksort": "quickSort" } }
+    "csharp": {
+      "path": "csharp",
+      "entry": "SortBench",
+      "mainFile": "Program.cs",
+      "symbols": {
+        "builtin": "SortBuiltin",
+        "quicksort": "QuickSort",
+        "mergesort": "MergeSort",
+        "radixsort": "RadixSort",
+        "bubblesort": "BubbleSort"
+      }
+    },
+    "rust": {
+      "path": "rust",
+      "entry": "sort_bench",
+      "mainFile": "src/main.rs",
+      "symbols": {
+        "builtin": "sort_builtin",
+        "quicksort": "quick_sort",
+        "mergesort": "merge_sort",
+        "radixsort": "radix_sort",
+        "bubblesort": "bubble_sort"
+      }
+    },
+    "java": {
+      "path": "java",
+      "entry": "SortBench",
+      "mainFile": "SortBench.java",
+      "symbols": {
+        "builtin": "sortBuiltin",
+        "quicksort": "quickSort",
+        "mergesort": "mergeSort",
+        "radixsort": "radixSort",
+        "bubblesort": "bubbleSort"
+      }
+    },
+    "go": {
+      "path": "go",
+      "entry": "sort_bench",
+      "mainFile": "main.go",
+      "symbols": {
+        "builtin": "sortBuiltin",
+        "quicksort": "quickSort",
+        "mergesort": "mergeSort",
+        "radixsort": "radixSort",
+        "bubblesort": "bubbleSort"
+      }
+    },
+    "c": {
+      "path": "c",
+      "entry": "sort_bench",
+      "mainFile": "sort_bench.c",
+      "symbols": {
+        "builtin": "sortBuiltin",
+        "quicksort": "quickSort",
+        "mergesort": "mergeSort",
+        "radixsort": "radixSort",
+        "bubblesort": "bubbleSort"
+      }
+    },
+    "cpp": {
+      "path": "cpp",
+      "entry": "sort_bench",
+      "mainFile": "sort_bench.cpp",
+      "symbols": {
+        "builtin": "sortBuiltin",
+        "quicksort": "quickSort",
+        "mergesort": "mergeSort",
+        "radixsort": "radixSort",
+        "bubblesort": "bubbleSort"
+      }
+    },
+    "node": {
+      "path": "node",
+      "entry": "sort_bench",
+      "mainFile": "sort_bench.js",
+      "symbols": {
+        "builtin": "sortBuiltin",
+        "quicksort": "quickSort",
+        "mergesort": "mergeSort",
+        "radixsort": "radixSort",
+        "bubblesort": "bubbleSort"
+      }
+    }
+  },
+  "strategyLimits": {
+    "bubblesort": {
+      "n": {
+        "max": 100000,
+        "reason": "Bubble sort takes n² steps — 10 million numbers would take days. Lower N to 100,000 or less to include it."
+      }
+    }
   }
 }
