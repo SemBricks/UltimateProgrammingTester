@@ -7,7 +7,7 @@
       "key": "x",
       "label": "Repetitions (X)",
       "kind": "integer",
-      "default": "1000000",
+      "default": "100000",
       "min": 1,
       "max": 1000000000
     },

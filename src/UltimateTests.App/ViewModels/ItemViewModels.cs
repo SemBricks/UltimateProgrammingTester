@@ -14,6 +14,9 @@ public static class LanguageColors
         "rust" => new SolidColorBrush(Color.Parse("#E5703A")),
         "java" => new SolidColorBrush(Color.Parse("#4E8CC2")),
         "go" => new SolidColorBrush(Color.Parse("#00ADD8")),
+        "c" => new SolidColorBrush(Color.Parse("#7D8C9E")),
+        "cpp" => new SolidColorBrush(Color.Parse("#F34B7D")),
+        "node" => new SolidColorBrush(Color.Parse("#5FA04E")),
         _ => new SolidColorBrush(Color.Parse("#8A8A8A")),
     };
 }
