@@ -39,6 +39,9 @@ public abstract partial class NativeToolchainBase(AppPaths paths, SecureDownload
     /// <summary>True for C++ (g++/clang++), false for C (gcc/clang).</summary>
     protected abstract bool IsCpp { get; }
 
+    private static readonly string[] CExtensions = [".c"];
+    private static readonly string[] CppExtensions = [".cpp", ".cc", ".cxx"];
+
     /// <summary>Language standard options; the first one is the default.</summary>
     protected abstract IReadOnlyList<string> Standards { get; }
 
@@ -260,7 +263,19 @@ public abstract partial class NativeToolchainBase(AppPaths paths, SecureDownload
                 PrepareWorkDirectory(work, sourceDir, "src");
                 Directory.CreateDirectory(Path.GetDirectoryName(output)!);
                 var args = CompileFlags(normalized, forAssembly: false);
-                args.AddRange(["-o", output, Path.Combine(work, "src", mainFile)]);
+                // Compile every translation unit of the implementation (custom tests keep the user's code in its own file).
+                var sources = Directory.EnumerateFiles(Path.Combine(work, "src"), "*", SearchOption.TopDirectoryOnly)
+                    .Where(f => (IsCpp ? CppExtensions : CExtensions).Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+                    .Order(StringComparer.Ordinal)
+                    .ToList();
+                if (sources.Count == 0)
+                {
+                    throw new ToolchainException($"No {LanguageNoun} source files found.");
+                }
+
+                args.Add("-o");
+                args.Add(output);
+                args.AddRange(sources);
                 if (OperatingSystem.IsWindows())
                 {
                     args.Add("-lpsapi");

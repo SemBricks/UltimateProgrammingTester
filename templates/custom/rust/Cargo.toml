@@ -1,0 +1,15 @@
+[package]
+name = "custom_test"
+version = "0.1.0"
+edition = "2021"
+publish = false
+build = "build.rs"
+
+# No dependencies: the test builds offline with any selected toolchain.
+[dependencies]
+
+# Optimisation settings are injected by the host via CARGO_PROFILE_RELEASE_* variables.
+[profile.release]
+opt-level = 3
+debug = false
+panic = "unwind"

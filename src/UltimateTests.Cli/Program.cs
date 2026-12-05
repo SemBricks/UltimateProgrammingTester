@@ -1,4 +1,5 @@
 using UltimateTests.Core;
+using UltimateTests.Core.Custom;
 using UltimateTests.Core.Infrastructure;
 using UltimateTests.Core.Model;
 using UltimateTests.Core.Running;
@@ -12,12 +13,14 @@ using UltimateTests.Core.Toolchains;
 //   upt uninstall <language> <version>
 //   upt run <benchmark> <language> <version> [--threads single|multi|<n>] [--param k=v]... [--set k=v]... [--no-install]
 //   upt results [--csv <file>]
+//   upt custom new <name> | list | check <id> <language> <version> [--set k=v]... | delete <id>
 
 var paths = AppPaths.CreateDefault();
 paths.EnsureCreated();
 using var downloader = new SecureDownloader();
 var registry = ToolchainRegistry.CreateDefault(paths, downloader);
-var benchmarks = BenchmarkCatalog.Load(paths.BenchmarksRoot);
+var customTests = new CustomTestStore(paths);
+var benchmarks = BenchmarkCatalog.Load(paths.BenchmarksRoot).Concat(BenchmarkCatalog.Load(customTests.TestsRoot)).ToList();
 var results = new JsonFileStore<RunResult>(paths.ResultsFile);
 
 using var cts = new CancellationTokenSource();
@@ -96,6 +99,9 @@ try
             return 0;
         }
 
+        case "custom" when args.Length >= 2:
+            return await CustomAsync(args);
+
         case "run" when args.Length >= 4:
             return await RunAsync(args);
 
@@ -128,6 +134,7 @@ try
                 upt uninstall <language> <version>
                 upt code <benchmark> <language> <version> <strategy> [--set k=v]...
                 upt run <benchmark> <language> <version> [--threads single|multi|<n>] [--param k=v]... [--set k=v]... [--no-install]
+                upt custom new <name> | list | check <id> <language> <version> [--set k=v]... | delete <id>
                 upt results [--csv <file>]
                 """);
             return 1;
@@ -142,6 +149,66 @@ catch (Exception ex)
 {
     Console.Error.WriteLine("Error: " + ex.Message);
     return 1;
+}
+
+async Task<int> CustomAsync(string[] a)
+{
+    switch (a[1])
+    {
+        case "new" when a.Length >= 3:
+        {
+            var def = customTests.Create(string.Join(' ', a.Skip(2)));
+            Console.WriteLine($"Created {def.Id} \"{def.Name}\" in {Path.Combine(customTests.TestsRoot, def.Id)}");
+            foreach (var language in customTests.Languages)
+            {
+                Console.WriteLine($"  {language,-8} edit {Path.Combine(customTests.TestsRoot, def.Id, language, customTests.Template(language).UserFile)}");
+            }
+
+            return 0;
+        }
+
+        case "list":
+            foreach (var def in customTests.List())
+            {
+                Console.WriteLine($"{def.Id}  {def.Name}  (default N {def.DefaultN:N0}, modified {def.Modified:yyyy-MM-dd HH:mm})");
+            }
+
+            return 0;
+
+        case "delete" when a.Length >= 3:
+            customTests.Delete(a[2]);
+            Console.WriteLine($"Deleted {a[2]}.");
+            return 0;
+
+        case "check" when a.Length >= 5:
+        {
+            // Compiles (or syntax-checks) the user's code exactly like a run would, and prints the compiler output.
+            var benchmark = benchmarks.FirstOrDefault(b => b.Id == a[2]) ?? throw new ArgumentException($"Unknown custom test '{a[2]}'.");
+            var settings = new Dictionary<string, string>();
+            for (var i = 5; i + 1 < a.Length; i += 2)
+            {
+                if (a[i] == "--set")
+                {
+                    AddPair(settings, a[i + 1]);
+                }
+            }
+
+            try
+            {
+                await registry.Get(a[3]).PrepareAsync(benchmark, a[4], settings, log, cts.Token);
+                Console.WriteLine("OK — compiled without errors.");
+                return 0;
+            }
+            catch (ToolchainException ex)
+            {
+                Console.Error.WriteLine("FAILED: " + ex.Message);
+                return 1;
+            }
+        }
+
+        default:
+            throw new ArgumentException("Usage: upt custom new <name> | list | check <id> <language> <version> | delete <id>");
+    }
 }
 
 async Task<int> RunAsync(string[] a)

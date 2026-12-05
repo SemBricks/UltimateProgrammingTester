@@ -24,4 +24,12 @@ The harness (same protocol as benchmarks/README.md):
   valid = true (the app compares checksums across languages instead).
 
 The default user code in every language computes the same value, so a new test is "apples to apples" out of the box:
-each thread sums `(i * i) % 1000` for i in its share `[N*t/T, N*(t+1)/T)` (use 64-bit math; the default N is 10,000,000).
+each thread sums `(i * i) % 1000` for i in its share `[N*t/T, N*(t+1)/T)`, computed as `r = i % 1000; r * r % 1000`
+so it never overflows (also exact in JavaScript). For N = 10,000,000 the checksum is 4615000000 in every language.
+
+Language notes:
+* C: allocate through `test_malloc` / `test_free` (declared in user.h) to have your memory counted for leaks.
+* C++: every `new`/`delete` (also inside std containers) is counted automatically.
+* Node.js: the worker pool is started and warmed up before the timer (starting a V8 isolate costs tens of ms);
+  `node --check` reports syntax errors during "compile".
+* All toolchains compile every source file of the folder, so errors point at the user's own file and line.
