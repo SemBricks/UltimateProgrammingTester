@@ -72,6 +72,24 @@
         "plain": "countPlain"
       }
     },
+    "c": {
+      "path": "c",
+      "entry": "count_loop",
+      "mainFile": "count_loop.c",
+      "symbols": {
+        "opaque": "countOpaque",
+        "plain": "countPlain"
+      }
+    },
+    "cpp": {
+      "path": "cpp",
+      "entry": "count_loop",
+      "mainFile": "count_loop.cpp",
+      "symbols": {
+        "opaque": "countOpaque",
+        "plain": "countPlain"
+      }
+    },
     "node": {
       "path": "node",
       "entry": "count_loop",

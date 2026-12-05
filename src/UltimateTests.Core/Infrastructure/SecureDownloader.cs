@@ -31,6 +31,8 @@ public sealed class SecureDownloader : IDisposable
         // Go (Google)
         "go.dev",
         "dl.google.com",
+        // C/C++ (GitHub releases API; binaries come from the GitHub release hosts above)
+        "api.github.com",
         // Node.js
         "nodejs.org",
     };

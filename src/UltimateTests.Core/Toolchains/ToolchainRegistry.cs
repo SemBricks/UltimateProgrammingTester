@@ -21,6 +21,8 @@ public sealed class ToolchainRegistry
             new RustToolchain(paths, downloader),
             new JavaToolchain(paths, downloader),
             new GoToolchain(paths, downloader),
+            new CToolchain(paths, downloader),
+            new CppToolchain(paths, downloader),
             new NodeToolchain(paths, downloader),
         ]);
 
