@@ -186,6 +186,26 @@ public sealed partial class NodeToolchain(AppPaths paths, SecureDownloader downl
                     throw new ToolchainException($"The benchmark has no {entry}.js.");
                 }
 
+                // JavaScript has no compiler, but `node --check` reports syntax errors (with file and line) before running.
+                foreach (var file in Directory.EnumerateFiles(Path.Combine(work, "src"), "*.js", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+                {
+                    var check = await ProcessRunner.RunAsync(
+                        new ProcessSpec
+                        {
+                            FileName = node,
+                            Arguments = ["--check", file],
+                            WorkingDirectory = Path.Combine(work, "src"),
+                            RemoveEnvironmentPrefixes = SanitizedEnvironmentPrefixes,
+                        },
+                        log.Report,
+                        log.Report,
+                        ct).ConfigureAwait(false);
+                    if (check.ExitCode != 0)
+                    {
+                        throw new ToolchainException($"Syntax error in {Path.GetFileName(file)} ({check.ErrorSummary}).");
+                    }
+                }
+
                 File.WriteAllText(marker, key);
             }
 

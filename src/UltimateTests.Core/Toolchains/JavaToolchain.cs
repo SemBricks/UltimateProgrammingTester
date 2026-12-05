@@ -247,7 +247,13 @@ public sealed partial class JavaToolchain(AppPaths paths, SecureDownloader downl
         var prepared = await PrepareAsync(benchmark, version, settings, log, ct).ConfigureAwait(false);
         var home = JavaHome(FeatureDirectory(version));
         var output = Path.Combine(prepared.WorkingDirectory, "out");
-        var (_, entry) = benchmark.GetImplementation(Id);
+        // The method may live in any class (custom tests keep the user's code in UserCode), so disassemble all of them.
+        var classes = Directory.EnumerateFiles(output, "*.class", SearchOption.TopDirectoryOnly)
+            .Select(Path.GetFileNameWithoutExtension)
+            .Where(c => c is not null && ClassNameRegex().IsMatch(c))
+            .Select(c => c!)
+            .Order(StringComparer.Ordinal)
+            .ToList();
 
         log.Report($"Reading the bytecode of {symbol} with javap…");
         var javap = await ProcessRunner.CaptureAsync(
@@ -255,7 +261,7 @@ public sealed partial class JavaToolchain(AppPaths paths, SecureDownloader downl
             {
                 FileName = Path.Combine(home, "bin", "javap" + Platform.ExeSuffix),
                 WorkingDirectory = prepared.WorkingDirectory,
-                Arguments = ["-c", "-p", "-cp", output, entry],
+                Arguments = ["-c", "-p", "-cp", output, .. classes],
                 Environment = BaseEnvironment(home),
                 RemoveEnvironmentPrefixes = SanitizedEnvironmentPrefixes,
             },
