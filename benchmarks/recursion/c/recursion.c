@@ -41,6 +41,7 @@
 // counter slot (relaxed load + store, no locked instruction). Sums over all slots stay exact.
 // "Leaked" = memory this program allocated and did not free again.
 // ---------------------------------------------------------------------------
+#ifndef UPT_NO_ALLOC_TRACKING
 
 typedef struct
 {
@@ -103,6 +104,58 @@ static void counted_free(counter_slot *mem, void *p, size_t size)
         count_memory(mem, -(long long)size, 0);
     }
 }
+#else
+// Track allocations = off: plain malloc/free, no counters (the RESULT omits the memory fields).
+typedef struct
+{
+    char unused;
+} counter_slot;
+
+static counter_slot g_slots[4097];
+
+static long long live_bytes(void)
+{
+    return 0;
+}
+
+static unsigned long long total_allocated(void)
+{
+    return 0;
+}
+
+__attribute__((unused)) static void *counted_malloc(counter_slot *mem, size_t size)
+{
+    (void)mem;
+    void *p = malloc(size);
+    if (p == NULL)
+    {
+        fprintf(stderr, "ERROR out of memory\n");
+        exit(3);
+    }
+
+    return p;
+}
+
+__attribute__((unused)) static void *counted_calloc(counter_slot *mem, size_t count, size_t size)
+{
+    (void)mem;
+    void *p = calloc(count, size);
+    if (p == NULL)
+    {
+        fprintf(stderr, "ERROR out of memory\n");
+        exit(3);
+    }
+
+    return p;
+}
+
+__attribute__((unused)) static void counted_free(counter_slot *mem, void *p, size_t size)
+{
+    (void)mem;
+    (void)size;
+    free(p);
+}
+#endif
 
 
 // ---------------------------------------------------------------------------
@@ -490,6 +543,22 @@ static int key_is(const char *kv, size_t key_length, const char *name)
     return key_length == strlen(name) && strncmp(kv, name, key_length) == 0;
 }
 
+// Memory fields of RESULT; omitted when allocation tracking is compiled out (Track allocations = off).
+static const char *upt_memory_json(long long heap_before, long long heap_after, unsigned long long allocated)
+{
+#ifdef UPT_NO_ALLOC_TRACKING
+    (void)heap_before;
+    (void)heap_after;
+    (void)allocated;
+    return "";
+#else
+    static char buffer[192];
+    snprintf(buffer, sizeof buffer, ",\"heapBeforeBytes\":%lld,\"heapAfterBytes\":%lld,\"leakedBytes\":%lld,\"allocatedBytes\":%llu",
+             heap_before, heap_after, heap_after - heap_before, allocated);
+    return buffer;
+#endif
+}
+
 int main(int argc, char **argv)
 {
     uint64_t threads = 1, fib_n = 32, ack_m = 9, repeat = 16;
@@ -609,10 +678,9 @@ int main(int argc, char **argv)
     json_escape(COMPILER_ID, runtime, sizeof runtime);
     printf("RESULT {\"protocol\":1,\"language\":\"c\",\"runtime\":\"%s\",\"threads\":%" PRIu64 ",\"operations\":%" PRIu64
            ",\"checksum\":%" PRIu64 ",\"valid\":%s,\"elapsedNs\":%" PRIu64 ",\"cpuTimeNs\":%" PRIu64 ",\"peakMemoryBytes\":%" PRIu64
-           ",\"heapBeforeBytes\":%lld,\"heapAfterBytes\":%lld,\"leakedBytes\":%lld,\"allocatedBytes\":%llu}\n",
+           "%s}\n",
            runtime, threads, calls_per_computation(strategy, input) * repeat, checksum, valid ? "true" : "false", elapsed,
-           cpu_after > cpu_before ? cpu_after - cpu_before : 0, peak_memory_bytes(), heap_before, heap_after,
-           heap_after - heap_before, allocated_after - allocated_before);
+           cpu_after > cpu_before ? cpu_after - cpu_before : 0, peak_memory_bytes(), upt_memory_json(heap_before, heap_after, allocated_after - allocated_before));
     fflush(stdout);
     return 0;
 }

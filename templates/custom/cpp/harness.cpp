@@ -35,6 +35,7 @@
 // Allocation tracking: every global operator new / delete of the program (harness and your code)
 // is replaced with a counting version, so "leaked" = heap memory allocated via new and not deleted.
 // ---------------------------------------------------------------------------
+#ifndef UPT_NO_ALLOC_TRACKING
 
 namespace
 {
@@ -109,6 +110,14 @@ void operator delete(void *p, std::size_t, std::align_val_t) noexcept { tracked_
 void operator delete[](void *p, std::size_t, std::align_val_t) noexcept { tracked_free(p); }
 void operator delete(void *p, std::align_val_t, const std::nothrow_t &) noexcept { tracked_free(p); }
 void operator delete[](void *p, std::align_val_t, const std::nothrow_t &) noexcept { tracked_free(p); }
+#else
+// Track allocations = off: the default operator new / delete, no counters (the RESULT omits the memory fields).
+namespace
+{
+std::atomic<long long> g_live_bytes{0};
+std::atomic<unsigned long long> g_total_allocated{0};
+} // namespace
+#endif
 
 namespace
 {
@@ -259,6 +268,22 @@ int fail(const char *message)
 }
 } // namespace
 
+// Memory fields of RESULT; omitted when allocation tracking is compiled out (Track allocations = off).
+static const char *upt_memory_json(long long heap_before, long long heap_after, unsigned long long allocated)
+{
+#ifdef UPT_NO_ALLOC_TRACKING
+    (void)heap_before;
+    (void)heap_after;
+    (void)allocated;
+    return "";
+#else
+    static char buffer[192];
+    std::snprintf(buffer, sizeof buffer, ",\"heapBeforeBytes\":%lld,\"heapAfterBytes\":%lld,\"leakedBytes\":%lld,\"allocatedBytes\":%llu",
+             heap_before, heap_after, heap_after - heap_before, allocated);
+    return buffer;
+#endif
+}
+
 int main(int argc, char **argv)
 {
     long long n = 1, threads64 = 1;
@@ -312,13 +337,12 @@ int main(int argc, char **argv)
 
         const std::string runtime = json_escape(COMPILER_ID);
         std::printf("RESULT {\"protocol\":1,\"language\":\"cpp\",\"runtime\":\"%s\",\"threads\":%d,\"operations\":%lld,"
-                    "\"checksum\":%lld,\"valid\":true,\"elapsedNs\":%lld,\"cpuTimeNs\":%llu,\"peakMemoryBytes\":%llu,"
-                    "\"heapBeforeBytes\":%lld,\"heapAfterBytes\":%lld,\"leakedBytes\":%lld,\"allocatedBytes\":%llu}\n",
+                    "\"checksum\":%lld,\"valid\":true,\"elapsedNs\":%lld,\"cpuTimeNs\":%llu,\"peakMemoryBytes\":%llu%s}\n",
                     runtime.c_str(), threads, n, static_cast<long long>(checksum),
                     static_cast<long long>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()),
                     static_cast<unsigned long long>(cpu_after - cpu_before),
                     static_cast<unsigned long long>(peak_memory_bytes()),
-                    heap_before, heap_after, heap_after - heap_before, allocated_after - allocated_before);
+                    upt_memory_json(heap_before, heap_after, allocated_after - allocated_before));
     }
     catch (const std::exception &ex)
     {

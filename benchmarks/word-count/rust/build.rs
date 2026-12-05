@@ -12,5 +12,7 @@ fn main() {
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| "rustc (unknown version)".to_string());
     println!("cargo:rustc-env=PUT_RUSTC_VERSION={}", version);
+    // Declares the cfg used by the "Track allocations = off" setting (older cargo just ignores this line).
+    println!("cargo:rustc-check-cfg=cfg(upt_no_alloc_tracking)");
     println!("cargo:rerun-if-changed=build.rs");
 }

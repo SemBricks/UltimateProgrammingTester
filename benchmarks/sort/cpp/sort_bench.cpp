@@ -38,6 +38,7 @@
 // Allocation tracking: every global operator new / delete of this program is replaced with a
 // counting version, so "leaked" = heap memory allocated via new and not deleted again.
 // ---------------------------------------------------------------------------
+#ifndef UPT_NO_ALLOC_TRACKING
 
 namespace
 {
@@ -112,6 +113,14 @@ void operator delete(void *p, std::size_t, std::align_val_t) noexcept { tracked_
 void operator delete[](void *p, std::size_t, std::align_val_t) noexcept { tracked_free(p); }
 void operator delete(void *p, std::align_val_t, const std::nothrow_t &) noexcept { tracked_free(p); }
 void operator delete[](void *p, std::align_val_t, const std::nothrow_t &) noexcept { tracked_free(p); }
+#else
+// Track allocations = off: the default operator new / delete, no counters (the RESULT omits the memory fields).
+namespace
+{
+std::atomic<long long> g_live_bytes{0};
+std::atomic<unsigned long long> g_total_allocated{0};
+} // namespace
+#endif
 
 // ---------------------------------------------------------------------------
 // Strategies (extern "C" so the symbol names stay plain for the Code view)
@@ -587,6 +596,22 @@ Outcome run_cycle(std::ptrdiff_t n, std::uint32_t seed, std::uint64_t threads, A
 }
 } // namespace
 
+// Memory fields of RESULT; omitted when allocation tracking is compiled out (Track allocations = off).
+static const char *upt_memory_json(long long heap_before, long long heap_after, unsigned long long allocated)
+{
+#ifdef UPT_NO_ALLOC_TRACKING
+    (void)heap_before;
+    (void)heap_after;
+    (void)allocated;
+    return "";
+#else
+    static char buffer[192];
+    std::snprintf(buffer, sizeof buffer, ",\"heapBeforeBytes\":%lld,\"heapAfterBytes\":%lld,\"leakedBytes\":%lld,\"allocatedBytes\":%llu",
+             heap_before, heap_after, heap_after - heap_before, allocated);
+    return buffer;
+#endif
+}
+
 int main(int argc, char **argv)
 {
     std::uint64_t threads = 1, n = 10000000, seed = 42;
@@ -687,13 +712,11 @@ int main(int argc, char **argv)
 
     std::string runtime = json_escape(COMPILER_ID);
     std::printf("RESULT {\"protocol\":1,\"language\":\"cpp\",\"runtime\":\"%s\",\"threads\":%llu,\"operations\":%llu,\"checksum\":%ld,"
-                "\"valid\":%s,\"elapsedNs\":%llu,\"cpuTimeNs\":%llu,\"peakMemoryBytes\":%llu,\"heapBeforeBytes\":%lld,"
-                "\"heapAfterBytes\":%lld,\"leakedBytes\":%lld,\"allocatedBytes\":%llu}\n",
+                "\"valid\":%s,\"elapsedNs\":%llu,\"cpuTimeNs\":%llu,\"peakMemoryBytes\":%llu%s}\n",
                 runtime.c_str(), static_cast<unsigned long long>(threads), static_cast<unsigned long long>(n),
                 static_cast<long>(result.median), result.valid ? "true" : "false",
                 static_cast<unsigned long long>(result.elapsed_ns), static_cast<unsigned long long>(result.cpu_ns),
-                static_cast<unsigned long long>(peak_memory_bytes()), heap_before, heap_after, heap_after - heap_before,
-                allocated_after - allocated_before);
+                static_cast<unsigned long long>(peak_memory_bytes()), upt_memory_json(heap_before, heap_after, allocated_after - allocated_before));
     std::fflush(stdout);
     return 0;
 }
