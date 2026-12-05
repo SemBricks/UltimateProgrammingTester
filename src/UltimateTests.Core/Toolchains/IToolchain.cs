@@ -22,6 +22,18 @@ public interface IToolchain
     Task InstallAsync(string version, IProgress<string> log, CancellationToken ct);
     Task UninstallAsync(string version, IProgress<string> log, CancellationToken ct);
 
+    /// <summary>
+    /// Compiles the benchmark (cached) and returns the machine code / bytecode of the function that
+    /// implements <paramref name="strategy"/>, so users can see what the compiler actually produced.
+    /// </summary>
+    Task<CodeListing> DisassembleAsync(
+        BenchmarkDefinition benchmark,
+        string version,
+        IReadOnlyDictionary<string, string> settings,
+        string strategy,
+        IProgress<string> log,
+        CancellationToken ct);
+
     Task<PreparedBenchmark> PrepareAsync(
         BenchmarkDefinition benchmark,
         string version,

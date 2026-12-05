@@ -44,7 +44,8 @@ public static class ResultProtocol
         result.Operations = root.TryGetProperty("operations", out var ops) && ops.TryGetUInt64(out var o) ? o : null;
         result.Valid = root.TryGetProperty("valid", out var valid) && valid.ValueKind is JsonValueKind.True or JsonValueKind.False ? valid.GetBoolean() : null;
         result.ElapsedMs = Int64(root, "elapsedNs") is { } ns ? ns / 1_000_000.0 : null;
-        result.PeakMemoryBytes = Int64(root, "peakMemoryBytes");
+        result.CpuTimeMs = Int64(root, "cpuTimeNs") is { } cpu and > 0 ? cpu / 1_000_000.0 : null;
+        result.PeakMemoryBytes = Int64(root, "peakMemoryBytes") is { } peak and > 0 ? peak : null;
         result.HeapBeforeBytes = Int64(root, "heapBeforeBytes");
         result.HeapAfterBytes = Int64(root, "heapAfterBytes");
         result.LeakedBytes = Int64(root, "leakedBytes");

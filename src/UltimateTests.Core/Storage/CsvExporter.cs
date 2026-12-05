@@ -8,7 +8,7 @@ public static class CsvExporter
     private static readonly string[] Header =
     [
         "started", "benchmark", "language", "version", "configuration", "settings", "parameters", "threads", "status",
-        "elapsed_ms", "process_wall_ms", "peak_memory_bytes", "host_peak_memory_bytes", "heap_before_bytes", "heap_after_bytes",
+        "elapsed_ms", "cpu_time_ms", "cores_used", "process_wall_ms", "peak_memory_bytes", "host_peak_memory_bytes", "heap_before_bytes", "heap_after_bytes",
         "leaked_bytes", "allocated_bytes", "operations", "runtime", "error",
     ];
 
@@ -21,7 +21,7 @@ public static class CsvExporter
             [
                 r.StartedAt.ToString("o", CultureInfo.InvariantCulture), Text(r.BenchmarkName), Text(r.LanguageName), Text(r.Version),
                 Text(r.ConfigurationName), Text(r.SettingsText), Text(r.ParametersText), Num(r.Threads), Text(r.Status.ToString()),
-                Num(r.ElapsedMs), Num(r.ProcessWallMs), Num(r.PeakMemoryBytes), Num(r.HostPeakMemoryBytes), Num(r.HeapBeforeBytes),
+                Num(r.ElapsedMs), Num(r.CpuTimeMs), Num(r.CoresUsed), Num(r.ProcessWallMs), Num(r.PeakMemoryBytes), Num(r.HostPeakMemoryBytes), Num(r.HeapBeforeBytes),
                 Num(r.HeapAfterBytes), Num(r.LeakedBytes), Num(r.AllocatedBytes), Num(r.Operations), Text(r.Runtime), Text(r.Error),
             ];
             writer.WriteLine(string.Join(",", row));

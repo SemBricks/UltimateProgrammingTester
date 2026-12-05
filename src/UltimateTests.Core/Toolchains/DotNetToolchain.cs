@@ -258,6 +258,44 @@ public sealed partial class DotNetToolchain(AppPaths paths, SecureDownloader dow
         }
     }
 
+    public override async Task<CodeListing> DisassembleAsync(
+        BenchmarkDefinition benchmark,
+        string version,
+        IReadOnlyDictionary<string, string> settings,
+        string strategy,
+        IProgress<string> log,
+        CancellationToken ct)
+    {
+        ValidateVersion(version);
+        var symbol = RequireSymbol(benchmark, Id, strategy);
+        if (Major(version) < 7)
+        {
+            return new CodeListing($"{symbol} — .NET {version}", string.Empty, "Printing JIT machine code needs .NET 7 or newer.");
+        }
+
+        var prepared = await PrepareAsync(benchmark, version, settings, log, ct).ConfigureAwait(false);
+        log.Report($"Running {symbol} briefly with the JIT disassembler enabled…");
+        var text = await CaptureQuickRunAsync(
+            prepared,
+            benchmark,
+            strategy,
+            [],
+            new Dictionary<string, string?> { ["DOTNET_JitDisasm"] = symbol, ["DOTNET_JitDisasmSummary"] = "0", ["DOTNET_JitDisasmDiffable"] = "1" },
+            ct).ConfigureAwait(false);
+        // Show the optimized versions first (that is where a long run spends its time), Tier0 last.
+        const string Marker = "; Assembly listing for method";
+        var blocks = text.Split(Marker, StringSplitOptions.RemoveEmptyEntries)
+            .Where(b => b.Trim().Length > 0)
+            .Select(b => Marker + b.TrimEnd())
+            .OrderBy(b => b[..Math.Min(b.Length, 300)].Contains("Tier0", StringComparison.Ordinal) ? 1 : 0)
+            .ToList();
+        return new CodeListing(
+            $"{symbol} — x86/ARM machine code from the .NET {version} JIT",
+            string.Join(Environment.NewLine + Environment.NewLine, blocks),
+            "The JIT compiles a method several times: 'Tier0' is the quick first version, 'OSR'/'Tier1' are the optimized versions that " +
+            "replace it while the loop is running. The optimized listing is what the long benchmark spends its time in.");
+    }
+
     private const string IsolatedNuGetConfig = """
         <?xml version="1.0" encoding="utf-8"?>
         <configuration>

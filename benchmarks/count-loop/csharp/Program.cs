@@ -39,9 +39,11 @@ internal static class Program
         long heapBefore = CollectAndMeasure();
         long allocatedBefore = GC.GetTotalAllocatedBytes(true);
 
+        TimeSpan cpuBefore = CpuTime();
         var stopwatch = Stopwatch.StartNew();
         ulong checksum = Execute(options.Threads, options.X, options.Y, options.Opaque, reportProgress: true);
         stopwatch.Stop();
+        TimeSpan cpuAfter = CpuTime();
 
         long allocatedAfter = GC.GetTotalAllocatedBytes(true);
         long heapAfter = CollectAndMeasure();
@@ -67,6 +69,7 @@ internal static class Program
             json.WriteNumber("checksum", checksum);
             json.WriteBoolean("valid", checksum == operations);
             json.WriteNumber("elapsedNs", elapsedNs);
+            json.WriteNumber("cpuTimeNs", (cpuAfter - cpuBefore).Ticks * 100);
             json.WriteNumber("peakMemoryBytes", peakMemory);
             json.WriteNumber("heapBeforeBytes", heapBefore);
             json.WriteNumber("heapAfterBytes", heapAfter);
@@ -77,6 +80,12 @@ internal static class Program
 
         Console.WriteLine("RESULT " + Encoding.UTF8.GetString(buffer.ToArray()));
         return 0;
+    }
+
+    private static TimeSpan CpuTime()
+    {
+        using var self = Process.GetCurrentProcess();
+        return self.TotalProcessorTime;
     }
 
     private static long CollectAndMeasure()
@@ -140,6 +149,7 @@ internal static class Program
         Console.WriteLine("PROGRESS " + Interlocked.Read(ref s_progress).ToString(CultureInfo.InvariantCulture)
             + " " + total.ToString(CultureInfo.InvariantCulture));
 
+    // <strategy:opaque>
     // Every increment is a volatile read + volatile write of a local: the JIT must perform
     // the work and cannot fold the loop. Mirrors ptr::read_volatile/write_volatile in Rust.
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -158,7 +168,9 @@ internal static class Program
 
         return counter;
     }
+    // </strategy:opaque>
 
+    // <strategy:plain>
     // Ordinary counter: the optimizer is free to do whatever it can.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static ulong CountPlain(long from, long to, long y)
@@ -176,6 +188,7 @@ internal static class Program
 
         return counter;
     }
+    // </strategy:plain>
 
     private sealed class Options
     {

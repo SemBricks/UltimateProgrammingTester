@@ -23,6 +23,14 @@ public sealed class SecureDownloader : IDisposable
         "download.visualstudio.microsoft.com",
         // Rust (Rust project)
         "static.rust-lang.org",
+        // Java (Eclipse Adoptium / Temurin: API on adoptium.net, binaries on GitHub releases)
+        "api.adoptium.net",
+        "github.com",
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        // Go (Google)
+        "go.dev",
+        "dl.google.com",
     };
 
     private const int MaxRedirects = 5;

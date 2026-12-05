@@ -116,6 +116,7 @@ fn parse_args() -> Result<Options, String> {
 // Workload
 // ---------------------------------------------------------------------------
 
+// <strategy:opaque>
 /// Every increment is a volatile read + volatile write of a local, so the optimizer must do
 /// the work. Mirrors Volatile.Read/Volatile.Write in the C# implementation.
 #[inline(never)]
@@ -132,7 +133,9 @@ fn count_opaque(from: u64, to: u64, y: u64, progress: &AtomicU64) -> u64 {
     }
     counter
 }
+// </strategy:opaque>
 
+// <strategy:plain>
 /// Ordinary counter: the optimizer is free to do whatever it can.
 #[inline(never)]
 fn count_plain(from: u64, to: u64, y: u64, progress: &AtomicU64) -> u64 {
@@ -145,6 +148,7 @@ fn count_plain(from: u64, to: u64, y: u64, progress: &AtomicU64) -> u64 {
     }
     counter
 }
+// </strategy:plain>
 
 fn execute(threads: u64, x: u64, y: u64, mode: Mode, report_progress: bool) -> u64 {
     let progress = AtomicU64::new(0);
@@ -242,6 +246,52 @@ fn peak_memory_bytes() -> u64 {
     0
 }
 
+/// Total CPU time (user + kernel) consumed by all threads of this process, in nanoseconds.
+#[cfg(windows)]
+fn cpu_time_ns() -> u64 {
+    #[repr(C)]
+    #[derive(Default, Clone, Copy)]
+    struct FileTime {
+        low: u32,
+        high: u32,
+    }
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetCurrentProcess() -> isize;
+        fn GetProcessTimes(process: isize, creation: *mut FileTime, exit: *mut FileTime, kernel: *mut FileTime, user: *mut FileTime) -> i32;
+    }
+
+    let (mut c, mut e, mut k, mut u) = (FileTime::default(), FileTime::default(), FileTime::default(), FileTime::default());
+    unsafe {
+        if GetProcessTimes(GetCurrentProcess(), &mut c, &mut e, &mut k, &mut u) == 0 {
+            return 0;
+        }
+    }
+    let to_u64 = |t: FileTime| ((t.high as u64) << 32) | t.low as u64;
+    (to_u64(k) + to_u64(u)) * 100
+}
+
+#[cfg(target_os = "linux")]
+fn cpu_time_ns() -> u64 {
+    // Fields 14 (utime) and 15 (stime) of /proc/self/stat, in clock ticks (USER_HZ = 100 on Linux).
+    std::fs::read_to_string("/proc/self/stat")
+        .ok()
+        .and_then(|stat| {
+            let after = &stat[stat.rfind(')')? + 1..];
+            let fields: Vec<&str> = after.split_whitespace().collect();
+            let utime = fields.get(11)?.parse::<u64>().ok()?;
+            let stime = fields.get(12)?.parse::<u64>().ok()?;
+            Some((utime + stime) * 10_000_000)
+        })
+        .unwrap_or(0)
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn cpu_time_ns() -> u64 {
+    0
+}
+
 fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
@@ -273,22 +323,25 @@ fn main() {
     let heap_before = LIVE_BYTES.load(Ordering::SeqCst);
     let allocated_before = TOTAL_ALLOCATED.load(Ordering::SeqCst);
 
+    let cpu_before = cpu_time_ns();
     let start = Instant::now();
     let checksum = execute(o.threads, o.x, o.y, o.mode, true);
     let elapsed = start.elapsed();
+    let cpu_after = cpu_time_ns();
 
     let allocated_after = TOTAL_ALLOCATED.load(Ordering::SeqCst);
     let heap_after = LIVE_BYTES.load(Ordering::SeqCst);
     let operations = o.x * o.y;
 
     println!(
-        "RESULT {{\"protocol\":1,\"language\":\"rust\",\"runtime\":\"{}\",\"threads\":{},\"operations\":{},\"checksum\":{},\"valid\":{},\"elapsedNs\":{},\"peakMemoryBytes\":{},\"heapBeforeBytes\":{},\"heapAfterBytes\":{},\"leakedBytes\":{},\"allocatedBytes\":{}}}",
+        "RESULT {{\"protocol\":1,\"language\":\"rust\",\"runtime\":\"{}\",\"threads\":{},\"operations\":{},\"checksum\":{},\"valid\":{},\"elapsedNs\":{},\"cpuTimeNs\":{},\"peakMemoryBytes\":{},\"heapBeforeBytes\":{},\"heapAfterBytes\":{},\"leakedBytes\":{},\"allocatedBytes\":{}}}",
         json_escape(env!("PUT_RUSTC_VERSION")),
         o.threads,
         operations,
         checksum,
         checksum == operations,
         elapsed.as_nanos(),
+        cpu_after.saturating_sub(cpu_before),
         peak_memory_bytes(),
         heap_before,
         heap_after,

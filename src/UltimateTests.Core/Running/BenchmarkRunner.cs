@@ -31,6 +31,8 @@ public sealed class BenchmarkRunner(ToolchainRegistry registry)
             ConfigurationName = request.ConfigurationName,
             Settings = new Dictionary<string, string>(request.Settings),
             Threads = request.Threads,
+            CycleId = request.CycleId,
+            CycleStartedAt = request.CycleStartedAt,
         };
 
         try
@@ -116,6 +118,7 @@ public sealed class BenchmarkRunner(ToolchainRegistry registry)
 
             ResultProtocol.Apply(resultJson, result);
             result.Runtime ??= prepared.ToolchainDescription;
+            result.PeakMemoryBytes ??= result.HostPeakMemoryBytes;
             if (result.Valid == false)
             {
                 throw new InvalidDataException("Checksum mismatch: the benchmark produced a wrong result.");

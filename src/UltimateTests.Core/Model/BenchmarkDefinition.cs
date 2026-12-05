@@ -11,6 +11,34 @@ public sealed class BenchmarkDefinition
     public List<BenchmarkParameter> Parameters { get; init; } = [];
     public Dictionary<string, BenchmarkImplementation> Implementations { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Key of the choice parameter whose values are alternative implementations (strategies).</summary>
+    public string? StrategyParameter { get; init; }
+
+    /// <summary>A tiny workload used for warm-up runs (e.g. capturing JIT output).</summary>
+    public Dictionary<string, string>? QuickParameters { get; init; }
+
+    /// <summary>Command-line arguments for a quick run of <paramref name="strategy"/> on one thread.</summary>
+    public List<string> QuickRunArguments(string? strategy)
+    {
+        var values = new Dictionary<string, string>(QuickParameters ?? [], StringComparer.Ordinal);
+        if (strategy is not null && StrategyParameter is not null)
+        {
+            values[StrategyParameter] = strategy;
+        }
+
+        var args = new List<string> { "--threads", "1" };
+        foreach (var (key, value) in NormalizeParameters(values))
+        {
+            args.Add("--param");
+            args.Add($"{key}={value}");
+        }
+
+        return args;
+    }
+
+    [JsonIgnore]
+    public BenchmarkParameter? Strategy => Parameters.FirstOrDefault(p => p.Key == StrategyParameter && p.IsChoice);
+
     /// <summary>Folder containing benchmark.json (set by the catalog).</summary>
     [JsonIgnore]
     public string Directory { get; set; } = string.Empty;
@@ -33,6 +61,41 @@ public sealed class BenchmarkDefinition
 
         return (source, impl.Entry);
     }
+
+    /// <summary>Full text of the language's main source file.</summary>
+    public string ReadMainSource(string languageId)
+    {
+        var (sourceDir, _) = GetImplementation(languageId);
+        var impl = Implementations[languageId];
+        var file = Path.GetFullPath(Path.Combine(sourceDir, impl.MainFile ?? string.Empty));
+        if (impl.MainFile is null || !Infrastructure.FileSystem.IsStrictlyUnder(file, sourceDir) || !File.Exists(file))
+        {
+            throw new InvalidOperationException($"Benchmark '{Id}' declares no readable main file for {languageId}.");
+        }
+
+        return File.ReadAllText(file);
+    }
+
+    /// <summary>The code between <c>// &lt;strategy:name&gt;</c> markers, or null when not marked.</summary>
+    public string? ReadStrategySource(string languageId, string strategy)
+    {
+        var lines = ReadMainSource(languageId).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        var start = Array.FindIndex(lines, l => l.Trim() == $"// <strategy:{strategy}>");
+        var end = Array.FindIndex(lines, l => l.Trim() == $"// </strategy:{strategy}>");
+        if (start < 0 || end <= start)
+        {
+            return null;
+        }
+
+        var block = lines[(start + 1)..end];
+        var indent = block.Where(l => l.Trim().Length > 0).Select(l => l.Length - l.TrimStart().Length).DefaultIfEmpty(0).Min();
+        return string.Join("\n", block.Select(l => l.Length >= indent ? l[indent..] : l.TrimStart()));
+    }
+
+    public string? GetSymbol(string languageId, string strategy) =>
+        Implementations.TryGetValue(languageId, out var impl) && impl.Symbols is not null && impl.Symbols.TryGetValue(strategy, out var symbol)
+            ? symbol
+            : null;
 
     /// <summary>Validates user input and returns the complete, normalised parameter set.</summary>
     public Dictionary<string, string> NormalizeParameters(IReadOnlyDictionary<string, string>? values)
@@ -68,6 +131,7 @@ public sealed class BenchmarkParameter
     public long? Min { get; init; }
     public long? Max { get; init; }
     public List<string>? Options { get; init; }
+    public Dictionary<string, string>? OptionDescriptions { get; init; }
     public string? Description { get; init; }
 
     [JsonIgnore]
@@ -107,4 +171,6 @@ public sealed class BenchmarkImplementation
 {
     public required string Path { get; init; }
     public required string Entry { get; init; }
+    public string? MainFile { get; init; }
+    public Dictionary<string, string>? Symbols { get; init; }
 }

@@ -16,3 +16,6 @@ public sealed record PreparedBenchmark(
     IReadOnlyDictionary<string, string?> Environment,
     string WorkingDirectory,
     string ToolchainDescription);
+
+/// <summary>Compiled form of a function (assembly or bytecode) for the Code view.</summary>
+public sealed record CodeListing(string Title, string Text, string Note);

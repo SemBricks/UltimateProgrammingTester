@@ -74,6 +74,28 @@ try
             await registry.Get(args[1]).UninstallAsync(args[2], log, cts.Token);
             return 0;
 
+        case "code" when args.Length >= 5:
+        {
+            // upt code <benchmark> <language> <version> <strategy> [--set k=v]...
+            var benchmark = benchmarks.FirstOrDefault(b => b.Id == args[1]) ?? throw new ArgumentException($"Unknown benchmark '{args[1]}'.");
+            var settings = new Dictionary<string, string>();
+            for (var i = 5; i + 1 < args.Length; i += 2)
+            {
+                if (args[i] == "--set")
+                {
+                    AddPair(settings, args[i + 1]);
+                }
+            }
+
+            Console.WriteLine(benchmark.ReadStrategySource(args[2], args[4]));
+            Console.WriteLine();
+            var listing = await registry.Get(args[2]).DisassembleAsync(benchmark, args[3], settings, args[4], log, cts.Token);
+            Console.WriteLine($"== {listing.Title}");
+            Console.WriteLine(listing.Text);
+            Console.WriteLine($"-- {listing.Note}");
+            return 0;
+        }
+
         case "run" when args.Length >= 4:
             return await RunAsync(args);
 
@@ -104,6 +126,7 @@ try
                 upt versions <language>
                 upt install <language> <version>
                 upt uninstall <language> <version>
+                upt code <benchmark> <language> <version> <strategy> [--set k=v]...
                 upt run <benchmark> <language> <version> [--threads single|multi|<n>] [--param k=v]... [--set k=v]... [--no-install]
                 upt results [--csv <file>]
                 """);

@@ -199,19 +199,9 @@ public sealed partial class RustToolchain(AppPaths paths, SecureDownloader downl
                 log.Report($"Building {benchmark.Name} with {rustc} ({settingsKey})…");
                 PrepareWorkDirectory(work, sourceDir, "src");
 
-                var spec = Spec(
-                    Path.Combine(CargoBin, "cargo" + Platform.ExeSuffix),
+                var spec = CargoSpec(
                     ["build", "--release", "--offline", "--color", "never", "--manifest-path", Path.Combine(work, "src", "Cargo.toml")],
-                    toolchain);
-                spec.Environment["CARGO_TARGET_DIR"] = target;
-                spec.Environment["CARGO_INCREMENTAL"] = "0";
-                spec.Environment["CARGO_PROFILE_RELEASE_OPT_LEVEL"] = normalized["opt"];
-                spec.Environment["CARGO_PROFILE_RELEASE_LTO"] = normalized["lto"] == "off" ? "false" : normalized["lto"];
-                spec.Environment["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"] = normalized["codegenUnits"];
-                if (normalized["targetCpu"] == "native")
-                {
-                    spec.Environment["RUSTFLAGS"] = "-C target-cpu=native";
-                }
+                    toolchain, normalized, target);
 
                 var outcome = await ProcessRunner.RunAsync(spec, log.Report, log.Report, ct).ConfigureAwait(false);
                 if (outcome.ExitCode != 0 || !File.Exists(binary))
@@ -228,6 +218,119 @@ public sealed partial class RustToolchain(AppPaths paths, SecureDownloader downl
         {
             Gate.Release();
         }
+    }
+
+    public override async Task<CodeListing> DisassembleAsync(
+        BenchmarkDefinition benchmark,
+        string version,
+        IReadOnlyDictionary<string, string> settings,
+        string strategy,
+        IProgress<string> log,
+        CancellationToken ct)
+    {
+        var symbol = RequireSymbol(benchmark, Id, strategy);
+        var prepared = await PrepareAsync(benchmark, version, settings, log, ct).ConfigureAwait(false);
+        var normalized = NormalizeSettings(settings);
+        var toolchain = FullToolchainName(version);
+        var work = prepared.WorkingDirectory;
+        var target = Path.Combine(work, "asm-target");
+
+        await Gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // Cargo's output layout differs between versions, and LLVM may split the code over several
+            // files (one per codegen unit), so search every .s file below the target folder.
+            List<string> AsmFiles() => Directory.Exists(target) ? Directory.EnumerateFiles(target, "*.s", SearchOption.AllDirectories).ToList() : [];
+            if (AsmFiles().Count == 0)
+            {
+                log.Report("Compiling to assembly (cargo rustc --emit asm)…");
+                var args = new List<string>
+                {
+                    "rustc", "--release", "--offline", "--color", "never", "--bin", Path.GetFileNameWithoutExtension(prepared.FileName),
+                    "--manifest-path", Path.Combine(work, "src", "Cargo.toml"), "--", "--emit", "asm",
+                };
+                if (RuntimeInformation.OSArchitecture == Architecture.X64)
+                {
+                    args.AddRange(["-C", "llvm-args=-x86-asm-syntax=intel"]);
+                }
+
+                var outcome = await ProcessRunner.RunAsync(CargoSpec(args, toolchain, normalized, target), log.Report, log.Report, ct).ConfigureAwait(false);
+                if (outcome.ExitCode != 0)
+                {
+                    throw new ToolchainException($"cargo rustc --emit asm failed ({outcome.ErrorSummary}).");
+                }
+            }
+
+            var listing = AsmFiles()
+                .OrderByDescending(File.GetLastWriteTimeUtc)
+                .Select(file => ExtractAsmFunction(File.ReadAllLines(file), symbol))
+                .FirstOrDefault(l => l is not null);
+            return new CodeListing(
+                $"{symbol} — machine code from rustc/LLVM ({normalized["opt"] switch { "0" => "no optimization", var o => "opt-level " + o }})",
+                listing ?? $"Function '{symbol}' was not found in the assembly output (it may have been inlined).",
+                "This is exactly the machine code that runs: Rust compiles ahead of time, there is no JIT.");
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    /// <summary>Extracts one function from an LLVM .s file and drops assembler directives.</summary>
+    internal static string? ExtractAsmFunction(IReadOnlyList<string> lines, string symbol)
+    {
+        var start = -1;
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            if (line.Length > 0 && !char.IsWhiteSpace(line[0]) && line[0] != '.' && line.TrimEnd().EndsWith(':') &&
+                (line.Contains($"{symbol.Length}{symbol}", StringComparison.Ordinal) || line.TrimEnd(':') == symbol))
+            {
+                start = i;
+                break;
+            }
+        }
+
+        if (start < 0)
+        {
+            return null;
+        }
+
+        var result = new List<string>();
+        for (var i = start; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            var trimmed = line.Trim();
+            if (i > start && (trimmed.StartsWith(".Lfunc_end", StringComparison.Ordinal) || trimmed == ".seh_endproc" || trimmed == ".cfi_endproc"))
+            {
+                break;
+            }
+
+            if (trimmed.Length == 0 || (trimmed.StartsWith('.') && !trimmed.EndsWith(':')) || trimmed.StartsWith("#", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            result.Add(line.Replace('	', ' ').TrimEnd());
+        }
+
+        return string.Join(Environment.NewLine, result);
+    }
+
+    private ProcessSpec CargoSpec(List<string> args, string toolchain, IReadOnlyDictionary<string, string> normalized, string target)
+    {
+        var spec = Spec(Path.Combine(CargoBin, "cargo" + Platform.ExeSuffix), args, toolchain);
+        spec.Environment["CARGO_TARGET_DIR"] = target;
+        spec.Environment["CARGO_INCREMENTAL"] = "0";
+        spec.Environment["CARGO_PROFILE_RELEASE_OPT_LEVEL"] = normalized["opt"];
+        spec.Environment["CARGO_PROFILE_RELEASE_LTO"] = normalized["lto"] == "off" ? "false" : normalized["lto"];
+        spec.Environment["CARGO_PROFILE_RELEASE_CODEGEN_UNITS"] = normalized["codegenUnits"];
+        if (normalized["targetCpu"] == "native")
+        {
+            spec.Environment["RUSTFLAGS"] = "-C target-cpu=native";
+        }
+
+        return spec;
     }
 
     private async Task EnsureRustupAsync(IProgress<string> log, CancellationToken ct)

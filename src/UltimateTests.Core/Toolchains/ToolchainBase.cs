@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using UltimateTests.Core.Infrastructure;
 using UltimateTests.Core.Model;
 
@@ -14,6 +15,8 @@ public abstract class ToolchainBase(AppPaths paths, SecureDownloader downloader)
     [
         "DOTNET_", "COMPlus_", "CORECLR_", "COR_", "MSBuild", "MSBUILD", "NUGET_",
         "RUSTUP_", "CARGO", "RUSTC", "RUSTFLAGS", "RUSTDOCFLAGS",
+        "JAVA_", "_JAVA_", "JDK_JAVA_", "JAVA_HOME", "CLASSPATH",
+        "GO", "CGO_",
     ];
 
     protected AppPaths Paths { get; } = paths;
@@ -34,6 +37,14 @@ public abstract class ToolchainBase(AppPaths paths, SecureDownloader downloader)
     public abstract void ValidateVersion(string version);
     public abstract Task InstallAsync(string version, IProgress<string> log, CancellationToken ct);
     public abstract Task UninstallAsync(string version, IProgress<string> log, CancellationToken ct);
+
+    public abstract Task<CodeListing> DisassembleAsync(
+        BenchmarkDefinition benchmark,
+        string version,
+        IReadOnlyDictionary<string, string> settings,
+        string strategy,
+        IProgress<string> log,
+        CancellationToken ct);
 
     public abstract Task<PreparedBenchmark> PrepareAsync(
         BenchmarkDefinition benchmark,
@@ -99,6 +110,128 @@ public abstract class ToolchainBase(AppPaths paths, SecureDownloader downloader)
         new CallbackProgress<DownloadProgress>(p => log.Report(p.TotalBytes is > 0
             ? $"Downloading {what}: {p.BytesReceived / 1048576.0:N0} / {p.TotalBytes.Value / 1048576.0:N0} MB"
             : $"Downloading {what}: {p.BytesReceived / 1048576.0:N0} MB"));
+
+    /// <summary>
+    /// Downloads an archive, verifies its hash, extracts it and moves it to <paramref name="targetDirectory"/>
+    /// (inside this toolchain's root). A single top-level folder in the archive (e.g. "go/" or "jdk-21/")
+    /// is flattened. <paramref name="validate"/> receives the extracted root and should throw if it is unusable.
+    /// </summary>
+    protected async Task InstallArchiveAsync(
+        Uri url,
+        HashAlgorithmName hashAlgorithm,
+        string expectedHash,
+        string targetDirectory,
+        string what,
+        Action<string> validate,
+        IProgress<string> log,
+        CancellationToken ct)
+    {
+        if (!FileSystem.IsStrictlyUnder(targetDirectory, ToolchainRoot))
+        {
+            throw new InvalidOperationException("Install target must be inside the toolchain folder.");
+        }
+
+        var fileName = Path.GetFileName(url.AbsolutePath);
+        if (!fileName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) && !fileName.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new ToolchainException($"Unexpected archive type: {fileName}");
+        }
+
+        var download = NewDownloadDirectory();
+        FileSystem.CreatePrivateDirectory(ToolchainRoot);
+        var staging = Path.Combine(ToolchainRoot, ".staging-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var archive = Path.Combine(download, fileName);
+            log.Report($"Downloading {what} from {url.Host}…");
+            await Downloader.DownloadVerifiedAsync(url, archive, hashAlgorithm, expectedHash, DownloadLogger(log, what), ct).ConfigureAwait(false);
+            log.Report($"{hashAlgorithm.Name} verified. Extracting…");
+            await ArchiveExtractor.ExtractAsync(archive, staging, ct).ConfigureAwait(false);
+
+            var root = staging;
+            var entries = Directory.GetFileSystemEntries(staging);
+            if (entries.Length == 1 && Directory.Exists(entries[0]))
+            {
+                root = entries[0];
+            }
+
+            validate(root);
+            if (Directory.Exists(targetDirectory))
+            {
+                FileSystem.DeleteDirectory(targetDirectory, ToolchainRoot);
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(targetDirectory)!);
+            Directory.Move(root, targetDirectory);
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+            {
+                FileSystem.DeleteDirectory(staging, ToolchainRoot);
+            }
+
+            CleanupDownload(download);
+        }
+    }
+
+    /// <summary>Runs a prepared benchmark briefly and returns its non-protocol stdout lines (e.g. JIT output).</summary>
+    protected static async Task<string> CaptureQuickRunAsync(
+        PreparedBenchmark prepared,
+        BenchmarkDefinition benchmark,
+        string strategy,
+        IEnumerable<string> extraArguments,
+        IReadOnlyDictionary<string, string?> extraEnvironment,
+        CancellationToken ct)
+    {
+        var environment = new Dictionary<string, string?>(prepared.Environment, StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in extraEnvironment)
+        {
+            environment[key] = value;
+        }
+
+        var output = new System.Text.StringBuilder();
+        var spec = new ProcessSpec
+        {
+            FileName = prepared.FileName,
+            Arguments = [.. extraArguments, .. prepared.Arguments, .. benchmark.QuickRunArguments(strategy)],
+            WorkingDirectory = prepared.WorkingDirectory,
+            Environment = environment,
+            RemoveEnvironmentPrefixes = SanitizedEnvironmentPrefixes,
+        };
+        var outcome = await ProcessRunner.RunAsync(
+            spec,
+            line =>
+            {
+                if (line != "READY" && !line.StartsWith("PROGRESS ", StringComparison.Ordinal) && !line.StartsWith("RESULT ", StringComparison.Ordinal))
+                {
+                    lock (output)
+                    {
+                        output.AppendLine(line);
+                    }
+                }
+            },
+            null,
+            ct).ConfigureAwait(false);
+        if (outcome.ExitCode != 0)
+        {
+            throw new ToolchainException($"Quick run failed ({outcome.ErrorSummary}).");
+        }
+
+        return output.ToString();
+    }
+
+    protected static string RequireSymbol(BenchmarkDefinition benchmark, string languageId, string strategy)
+    {
+        var symbol = benchmark.GetSymbol(languageId, strategy)
+            ?? throw new ToolchainException($"Benchmark '{benchmark.Name}' declares no {languageId} function for strategy '{strategy}'.");
+        if (!System.Text.RegularExpressions.Regex.IsMatch(symbol, "^[A-Za-z_][A-Za-z0-9_]{0,127}$"))
+        {
+            throw new ToolchainException($"Invalid symbol name '{symbol}'.");
+        }
+
+        return symbol;
+    }
 
     /// <summary>Copies benchmark sources into a fresh work directory (removing an old, failed one first).</summary>
     protected void PrepareWorkDirectory(string workDir, string sourceDir, string sourceSubdir)

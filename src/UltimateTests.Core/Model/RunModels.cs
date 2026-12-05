@@ -7,7 +7,9 @@ public sealed record RunRequest(
     IReadOnlyDictionary<string, string> Settings,
     IReadOnlyDictionary<string, string> Parameters,
     int Threads,
-    string ConfigurationName);
+    string ConfigurationName,
+    Guid? CycleId = null,
+    DateTimeOffset? CycleStartedAt = null);
 
 public enum RunPhase
 {
@@ -30,6 +32,10 @@ public enum RunStatus
 public sealed class RunResult
 {
     public Guid Id { get; set; } = Guid.NewGuid();
+
+    /// <summary>All runs started together by one click on "Run" share a cycle.</summary>
+    public Guid? CycleId { get; set; }
+    public DateTimeOffset? CycleStartedAt { get; set; }
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset FinishedAt { get; set; }
     public string BenchmarkId { get; set; } = string.Empty;
@@ -52,6 +58,12 @@ public sealed class RunResult
 
     /// <summary>Time spent in the measured section (reported by the benchmark itself).</summary>
     public double? ElapsedMs { get; set; }
+
+    /// <summary>CPU time (user + kernel, all threads) used during the measured section.</summary>
+    public double? CpuTimeMs { get; set; }
+
+    /// <summary>Average number of cores kept busy during the measured section.</summary>
+    public double? CoresUsed => CpuTimeMs is { } cpu && ElapsedMs is > 0 ? cpu / ElapsedMs : null;
 
     /// <summary>Wall time of the whole process including start-up, measured by the host.</summary>
     public double? ProcessWallMs { get; set; }

@@ -21,15 +21,61 @@
     },
     {
       "key": "mode",
-      "label": "Loop mode",
+      "label": "Strategy",
       "kind": "choice",
       "default": "opaque",
-      "options": [ "opaque", "plain" ],
-      "description": "opaque: every increment is a real memory read+write (volatile), so no compiler can skip the work — fair comparison. plain: an ordinary counter; optimizing compilers may collapse the loop (shows optimizer strength)."
+      "options": [
+        "opaque",
+        "plain"
+      ],
+      "description": "opaque: every increment is a real memory read + write, so no compiler can skip the work — the fair loop-speed comparison. plain: an ordinary counter; optimizing compilers may collapse the whole loop, which shows optimizer strength rather than loop speed. Tick both to compare them.",
+      "optionDescriptions": {
+        "opaque": "Every increment really happens (fair loop-speed test)",
+        "plain": "Ordinary counter — the compiler may optimize it away"
+      }
     }
   ],
   "implementations": {
-    "csharp": { "path": "csharp", "entry": "CountLoop" },
-    "rust": { "path": "rust", "entry": "count_loop" }
+    "csharp": {
+      "path": "csharp",
+      "entry": "CountLoop",
+      "mainFile": "Program.cs",
+      "symbols": {
+        "opaque": "CountOpaque",
+        "plain": "CountPlain"
+      }
+    },
+    "rust": {
+      "path": "rust",
+      "entry": "count_loop",
+      "mainFile": "src/main.rs",
+      "symbols": {
+        "opaque": "count_opaque",
+        "plain": "count_plain"
+      }
+    },
+    "java": {
+      "path": "java",
+      "entry": "CountLoop",
+      "mainFile": "CountLoop.java",
+      "symbols": {
+        "opaque": "countOpaque",
+        "plain": "countPlain"
+      }
+    },
+    "go": {
+      "path": "go",
+      "entry": "count_loop",
+      "mainFile": "main.go",
+      "symbols": {
+        "opaque": "countOpaque",
+        "plain": "countPlain"
+      }
+    }
+  },
+  "strategyParameter": "mode",
+  "quickParameters": {
+    "x": "4",
+    "y": "5000000"
   }
 }
