@@ -72,7 +72,7 @@ public abstract partial class NativeToolchainBase(AppPaths paths, SecureDownload
         new("targetCpu", "Target CPU", ["generic", "native"], "generic", "native = -march=native: use every instruction set extension of this CPU."),
         new("lto", "Link-time optimisation", ["off", "on"], "off", "on = -flto: optimise across the whole program at link time."),
         new("std", "Language standard", Standards, Standards[0], IsCpp ? "C++ language standard (-std=…)." : "C language standard (-std=…)."),
-        new("trackAllocations", "Track allocations", ["on", "off"], "on", "Counts every memory allocation so reports can show allocated memory and leaks. It costs a little speed in allocation-heavy tests (about 25% for Rust in binary trees with the heap strategy, less elsewhere). Turn it off for maximum speed; the allocation and leak figures are then not available for that run."),
+        new("trackAllocations", "Track allocations", ["on", "off"], "on", "Counts every memory allocation so reports can show allocated memory and leaks. It costs a little speed in allocation-heavy tests (binary trees with the heap strategy: Rust and C++ about 13–17% faster when off, C practically no difference; other tests: no measurable difference). Turn it off for maximum speed; the allocation and leak figures are then not available for that run."),
     ];
 
     public override void ValidateVersion(string version)

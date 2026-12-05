@@ -36,7 +36,7 @@ public sealed partial class RustToolchain(AppPaths paths, SecureDownloader downl
         new("lto", "Link-time optimisation", ["off", "thin", "fat"], "off", "Cross-crate link-time optimisation."),
         new("codegenUnits", "Codegen units", ["16", "1"], "16", "1 = slower build, sometimes faster code."),
         new("targetCpu", "Target CPU", ["generic", "native"], "generic", "native = use every instruction set extension of this CPU."),
-        new("trackAllocations", "Track allocations", ["on", "off"], "on", "Counts every memory allocation so reports can show allocated memory and leaks. It costs a little speed in allocation-heavy tests (about 25% for Rust in binary trees with the heap strategy, less elsewhere). Turn it off for maximum speed; the allocation and leak figures are then not available for that run."),
+        new("trackAllocations", "Track allocations", ["on", "off"], "on", "Counts every memory allocation so reports can show allocated memory and leaks. It costs a little speed in allocation-heavy tests (binary trees with the heap strategy: Rust and C++ about 13–17% faster when off, C practically no difference; other tests: no measurable difference). Turn it off for maximum speed; the allocation and leak figures are then not available for that run."),
     ];
 
     private string RustupHome => Path.Combine(ToolchainRoot, "rustup");
