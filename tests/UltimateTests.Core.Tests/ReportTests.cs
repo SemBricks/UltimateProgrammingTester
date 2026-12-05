@@ -172,3 +172,21 @@ public sealed class SlowdownReasonTests
         Assert.Contains("almost no time", Scaling(Run(1, 2, null, c), Run(15, 6, null, c)), StringComparison.Ordinal);
     }
 }
+
+public sealed class TrackingOffTests
+{
+    [Fact]
+    public void ReportSaysWhenAllocationTrackingWasOff()
+    {
+        var c = Guid.NewGuid();
+        var run = new RunResult
+        {
+            CycleId = c, BenchmarkId = "binary-trees", BenchmarkName = "Binary trees", Language = "rust", LanguageName = "Rust",
+            ConfigurationName = "Rust stable [Track allocations: off]", Strategy = "heap", Threads = 1, Status = RunStatus.Succeeded,
+            ElapsedMs = 2600, Settings = new Dictionary<string, string> { ["trackAllocations"] = "off" },
+            Parameters = new Dictionary<string, string> { ["depth"] = "18" },
+        };
+        var memory = CycleReport.Build([run]).Single().Insights(Metrics.Speed).Single(s => s.Title == "Memory").Items;
+        Assert.Contains(memory, i => i.StartsWith("Allocation tracking was switched off", StringComparison.Ordinal));
+    }
+}

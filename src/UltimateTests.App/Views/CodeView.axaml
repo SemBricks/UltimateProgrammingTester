@@ -16,9 +16,8 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
+        <views:HelpIcon Text="Compare two languages, versions or strategies side by side: ① the source code, ② how it performed, ③ the machine code (or bytecode) the compiler turned it into. Small differences in source can produce very different instructions." />
       </StackPanel>
-      <TextBlock Classes="hint"
-                 Text="Compare two languages, versions or strategies side by side: ① the source code, ② how it performed, ③ the machine code (or bytecode) the compiler turned it into. Small differences in source can produce very different instructions." />
     </StackPanel>
     <Grid ColumnDefinitions="*,12,*">
       <views:CodePaneView DataContext="{Binding Left}" />

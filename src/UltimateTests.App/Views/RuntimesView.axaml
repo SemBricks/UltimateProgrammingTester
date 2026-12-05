@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:UltimateTests.App.ViewModels"
+             xmlns:views="using:UltimateTests.App.Views"
              x:Class="UltimateTests.App.Views.RuntimesView"
              x:DataType="vm:MainViewModel">
   <ScrollViewer>
@@ -18,11 +19,11 @@
                 <StackPanel Grid.Column="1" Margin="14,12" Spacing="8">
                   <StackPanel Orientation="Horizontal" Spacing="10">
                     <TextBlock Classes="h2" Text="{Binding DisplayName}" Margin="0" VerticalAlignment="Center" />
+                    <views:HelpIcon Text="{Binding Notes}" />
                     <Button Content="Refresh list" Command="{Binding RefreshCommand}" />
                     <Button Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" />
                     <ProgressBar IsIndeterminate="True" Width="120" IsVisible="{Binding IsBusy}" VerticalAlignment="Center" />
                   </StackPanel>
-                  <TextBlock Classes="hint" Text="{Binding Notes}" />
                   <TextBlock Text="{Binding Status}" TextWrapping="Wrap" />
                   <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding SupportsCustomVersions}">
                     <TextBlock Text="Other version:" VerticalAlignment="Center" />

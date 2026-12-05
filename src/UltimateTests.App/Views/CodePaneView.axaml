@@ -21,11 +21,14 @@
           </ComboBox>
         </StackPanel>
         <StackPanel Margin="0,0,12,6" Spacing="2" IsVisible="{Binding HasStrategies}">
-          <TextBlock Classes="hint" Text="Strategy" />
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Classes="hint" Text="Strategy" />
+            <views:HelpIcon Text="{Binding StrategyDescription}" Width="14" Height="14" />
+          </StackPanel>
           <ComboBox ItemsSource="{Binding Strategies}" SelectedItem="{Binding Strategy}" MinWidth="130" />
         </StackPanel>
       </WrapPanel>
-      <TextBlock Grid.Row="1" Classes="hint" Text="{Binding StrategyDescription}" Margin="0,0,0,6" />
+      <Panel Grid.Row="1" Height="4" />
 
       <DockPanel Grid.Row="2">
         <CheckBox DockPanel.Dock="Right" Content="Whole file" IsChecked="{Binding ShowFullSource}" />

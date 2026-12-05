@@ -405,6 +405,14 @@ public sealed class CycleReport
             }
         }
 
+        var untracked = Groups.Where(g => g.Runs.Any(r => r.Settings.TryGetValue("trackAllocations", out var t) && t == "off"))
+            .Select(g => g.Configuration).Distinct().ToList();
+        if (untracked.Count > 0)
+        {
+            memoryFindings.Add($"Allocation tracking was switched off for {string.Join(", ", untracked)} (maximum speed), " +
+                "so allocated memory and leaks were not measured for those runs.");
+        }
+
         Add("Memory", memoryFindings);
 
         // Stability across repetitions.

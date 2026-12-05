@@ -8,9 +8,10 @@
   <Grid ColumnDefinitions="260,*">
     <!-- Test list -->
     <DockPanel Margin="10,4,8,10">
-      <TextBlock DockPanel.Dock="Top" Classes="h2" Text="My tests" Margin="0,4,0,2" />
-      <TextBlock DockPanel.Dock="Top" Classes="hint" Margin="0,0,0,8"
-                 Text="Write your own test once per language. It then appears on the Run tab next to the built-in tests, with the same reports." />
+      <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,4,0,8">
+        <TextBlock Classes="h2" Text="My tests" Margin="0" />
+        <views:HelpIcon Text="Write your own test once per language. It then appears on the Run tab next to the built-in tests, with the same reports, charts and Code view." />
+      </StackPanel>
       <Button DockPanel.Dock="Top" Classes="accent" Content="+ New test" Command="{Binding NewCommand}"
               HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,0,8" />
       <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
@@ -82,8 +83,7 @@
               <Run Text="Your function: " Foreground="Gray" />
               <Run Text="{Binding SelectedLanguage.Signature, FallbackValue=''}" FontFamily="Cascadia Mono,Consolas,DejaVu Sans Mono,Menlo,monospace" />
             </TextBlock>
-            <TextBlock Classes="hint"
-                       Text="Called on every thread with that thread's index; split the work yourself (see the example). The returned values are summed into the checksum." />
+            <views:HelpIcon Text="Your function is called on every thread with that thread's index (thread = 0 … threads-1); split the work yourself (see the example). The returned values are added up into the checksum, so every language should return the same total." HorizontalAlignment="Left" Margin="0,2,0,0" />
           </StackPanel>
           <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
             <TextBlock Text="Check with" VerticalAlignment="Center" Opacity="0.75" />

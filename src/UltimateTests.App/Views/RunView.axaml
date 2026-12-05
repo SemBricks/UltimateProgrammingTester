@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:UltimateTests.App.ViewModels"
+             xmlns:views="using:UltimateTests.App.Views"
              xmlns:model="using:UltimateTests.Core.Model"
              x:Class="UltimateTests.App.Views.RunView"
              x:DataType="vm:MainViewModel">
@@ -9,7 +10,10 @@
     <!-- ============ 1. What to test ============ -->
     <ScrollViewer Grid.Column="0" Grid.Row="0">
       <StackPanel Margin="10,4,14,10" Spacing="4">
-        <TextBlock Classes="h2" Text="1 · What to test" Margin="0,4,0,4" />
+        <StackPanel Orientation="Horizontal" Margin="0,4,0,4">
+          <TextBlock Classes="h2" Text="1 · What to test" Margin="0" />
+          <views:HelpIcon Text="{Binding SelectedBenchmark.Description, FallbackValue={x:Null}}" />
+        </StackPanel>
         <ComboBox ItemsSource="{Binding Benchmarks}" SelectedItem="{Binding SelectedBenchmark}" HorizontalAlignment="Stretch">
           <ComboBox.ItemTemplate>
             <DataTemplate x:DataType="model:BenchmarkDefinition">
@@ -17,13 +21,15 @@
             </DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <TextBlock Classes="hint" Text="{Binding SelectedBenchmark.Description, FallbackValue=''}" />
 
         <ItemsControl ItemsSource="{Binding Parameters}">
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ParameterInputViewModel">
               <StackPanel Margin="0,10,0,0" Spacing="4">
-                <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{Binding Label}" FontWeight="SemiBold" />
+                  <views:HelpIcon Text="{Binding Description}" />
+                </StackPanel>
                 <TextBox Text="{Binding Value}" IsVisible="{Binding IsInteger}" />
                 <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Value}"
                           IsVisible="{Binding IsChoice}" HorizontalAlignment="Stretch" />
@@ -31,9 +37,9 @@
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:OptionToggleViewModel">
                       <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2">
-                        <StackPanel>
+                        <StackPanel Orientation="Horizontal">
                           <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                          <TextBlock Classes="hint" Text="{Binding Description}" IsVisible="{Binding HasDescription}" />
+                          <views:HelpIcon Text="{Binding Description}" />
                         </StackPanel>
                       </CheckBox>
                     </DataTemplate>
@@ -45,7 +51,10 @@
         </ItemsControl>
         <TextBlock Classes="hint" Text="{Binding WorkEstimate}" />
 
-        <TextBlock Classes="h2" Text="2 · Threads" />
+        <StackPanel Orientation="Horizontal" Margin="0,10,0,4">
+          <TextBlock Classes="h2" Text="2 · Threads" Margin="0" />
+          <views:HelpIcon Text="{Binding CoresText}" />
+        </StackPanel>
         <CheckBox IsChecked="{Binding RunSingleThreaded}" Content="Single-threaded (1 thread)" />
         <CheckBox IsChecked="{Binding RunMultiThreaded}" IsEnabled="{Binding CanMultiThread}">
           <TextBlock Text="{Binding MultiThreadLabel}" />
@@ -57,21 +66,22 @@
                   TickPlacement="BottomRight" />
           <TextBlock Grid.Column="2" Text="{Binding MaxThreads}" VerticalAlignment="Center" Opacity="0.7" />
         </Grid>
-        <TextBlock Classes="hint" Text="{Binding CoresText}" />
 
-        <TextBlock Classes="h2" Text="3 · Repetitions" />
+        <StackPanel Orientation="Horizontal" Margin="0,10,0,4">
+          <TextBlock Classes="h2" Text="3 · Repetitions" Margin="0" />
+          <views:HelpIcon Text="Run every combination this many times. Reports show the median and how stable the runs were (±%), so one noisy run does not distort the comparison. 3 or more is recommended for close comparisons." />
+        </StackPanel>
         <TextBox Text="{Binding Repetitions}" />
-        <TextBlock Classes="hint"
-                   Text="Run every combination this many times. Reports show the median, so one noisy run does not distort the comparison." />
       </StackPanel>
     </ScrollViewer>
 
     <!-- ============ 4. Languages, run bar, live results ============ -->
     <Grid Grid.Column="1" Grid.Row="0" Margin="4,4,10,6" RowDefinitions="Auto,Auto,*,Auto,Auto">
-      <TextBlock Grid.Row="0" Classes="h2" Text="4 · Languages, versions &amp; settings" Margin="0,4,0,4" />
+      <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="0,4,0,4">
+        <TextBlock Classes="h2" Text="4 · Languages, versions &amp; settings" Margin="0" />
+        <views:HelpIcon Text="Tick every card you want in this test cycle. Change the version or a setting directly in a card (hover a setting for its explanation). Use Duplicate to compare two variants of the same language, or the buttons below to add another card." />
+      </StackPanel>
       <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
-        <TextBlock Classes="hint"
-                   Text="Tick every card you want in this test cycle. Change the version or a setting directly in a card; use Duplicate to compare two variants of the same language. Add another card:" />
         <ItemsControl ItemsSource="{Binding Toolchains}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
@@ -128,8 +138,11 @@
                       </ItemsControl.ItemsPanel>
                       <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:SettingInputViewModel">
-                          <StackPanel Margin="0,0,14,4" Spacing="2" ToolTip.Tip="{Binding Description}">
-                            <TextBlock Classes="hint" Text="{Binding Label}" />
+                          <StackPanel Margin="0,0,14,4" Spacing="2">
+                            <StackPanel Orientation="Horizontal">
+                              <TextBlock Classes="hint" Text="{Binding Label}" />
+                              <views:HelpIcon Text="{Binding Description}" Width="14" Height="14" />
+                            </StackPanel>
                             <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding Value}" MinWidth="130" />
                           </StackPanel>
                         </DataTemplate>
