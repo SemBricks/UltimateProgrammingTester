@@ -276,8 +276,11 @@ public sealed class ResultRowViewModel(RunResult result)
 }
 
 /// <summary>One bar in a chart.</summary>
-public sealed class BarRowViewModel(string label, string valueText, double barValue, IBrush brush, string relative, string? range, bool isBest)
+public sealed class BarRowViewModel(string label, string valueText, double barValue, IBrush brush, string relative, string? range, bool isBest, string? help = null)
 {
+    /// <summary>Explanation behind the "?" (e.g. why a result is marked "work skipped").</summary>
+    public string? Help { get; } = help;
+    public bool IsSkipped => !string.IsNullOrEmpty(Help);
     public string Label { get; } = label;
     public string ValueText { get; } = valueText;
     public double BarValue { get; } = barValue;
@@ -290,8 +293,11 @@ public sealed class BarRowViewModel(string label, string valueText, double barVa
 }
 
 /// <summary>A bar chart for one metric.</summary>
-public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewModel> rows, bool isPrimary)
+public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewModel> rows, bool isPrimary, string? skippedNote = null)
 {
+    /// <summary>Short warning when some bars are not real results (work skipped by the compiler).</summary>
+    public string? SkippedNote { get; } = skippedNote;
+    public bool HasSkippedNote => !string.IsNullOrEmpty(SkippedNote);
     public MetricInfo Metric { get; } = metric;
     public string Title => Metric.Title;
     public string Explanation => Metric.Explanation;
@@ -335,9 +341,15 @@ public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewMo
             var range = g.Range(metric) is { } r
                 ? $"±{g.Variation(metric) ?? 0:P0} over {g.SucceededCount} runs ({metric.Format(r.Min)} – {metric.Format(r.Max)})"
                 : null;
-            return new BarRowViewModel(g.Label, metric.Format(value), Math.Max(0, value) / max * 100, LanguageColors.For(g.Language), relative, range, g == bestGroup);
+            return new BarRowViewModel(g.Label, metric.Format(value), Math.Max(0, value) / max * 100, LanguageColors.For(g.Language), relative, range,
+                g == bestGroup && !g.WorkSkipped, g.SkippedExplanation);
         }).ToList();
-        return new ChartViewModel(metric, rows, isPrimary);
+        var skipped = ranked.Where(g => g.WorkSkipped).Select(g => g.Label.Replace(" ⚠ work skipped", string.Empty, StringComparison.Ordinal)).ToList();
+        var note = skipped.Count == 0
+            ? null
+            : $"⚠ {string.Join(", ", skipped)} {(skipped.Count == 1 ? "was" : "were")} impossibly fast: the compiler skipped the work and only produced the answer. " +
+              "Not counted as a win — hover the ? next to \"work skipped\" for why.";
+        return new ChartViewModel(metric, rows, isPrimary, note);
     }
 }
 

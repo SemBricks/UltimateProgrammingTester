@@ -125,5 +125,6 @@
       }
     }
   },
-  "maxPlausibleOpsPerNsPerThread": 10
+  "maxPlausibleOpsPerNsPerThread": 10,
+  "workSkippedAdvice": "In this test that happens with the \"plain\" strategy: optimizing compilers (typically Rust, C and C++) see that counting X times to Y always ends at X × Y and calculate that once instead of counting. For a fair loop-speed comparison, tick only the \"opaque\" strategy — it forces every single increment to really happen. Keep \"plain\" ticked when you want to see which compilers remove pointless work."
 }

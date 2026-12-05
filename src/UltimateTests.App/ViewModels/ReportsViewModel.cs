@@ -16,9 +16,9 @@ public sealed class ReportsViewModel : ViewModelBase
 
     public const string AllStrategies = "All strategies";
 
-    private readonly Func<string, double?> _plausibility;
+    private readonly Func<string, PlausibilityRule?> _plausibility;
 
-    public ReportsViewModel(Action<Guid?> deleteCycle, Func<string, double?> plausibility)
+    public ReportsViewModel(Action<Guid?> deleteCycle, Func<string, PlausibilityRule?> plausibility)
     {
         _deleteCycle = deleteCycle;
         _plausibility = plausibility;

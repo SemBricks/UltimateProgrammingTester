@@ -191,6 +191,9 @@
             <TextBlock FontWeight="SemiBold" VerticalAlignment="Center"
                        Text="This cycle so far — time of the test (shorter bar = faster)" />
           </DockPanel>
+          <TextBlock DockPanel.Dock="Bottom" Classes="warning" Margin="0,6,0,0"
+                     Text="{Binding LiveChart.SkippedNote, FallbackValue={x:Null}}"
+                     IsVisible="{Binding LiveChart.HasSkippedNote, FallbackValue=False}" />
           <ScrollViewer>
             <ItemsControl ItemsSource="{Binding LiveChart.Rows, FallbackValue={x:Null}}"
                           ItemTemplate="{StaticResource BarRowTemplate}" />

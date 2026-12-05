@@ -19,7 +19,10 @@ public sealed class ReportGroup
     public IReadOnlyList<RunResult> Runs { get; }
 
     /// <summary>True when the measured time is physically impossible for the work: the compiler skipped it.</summary>
-    public bool WorkSkipped { get; internal set; }
+    public bool WorkSkipped => SkippedExplanation is not null;
+
+    /// <summary>Plain-language explanation why this result cannot be real (null when the work really happened).</summary>
+    public string? SkippedExplanation { get; internal set; }
 
     public string Language { get; }
     public string LanguageName { get; }
@@ -87,14 +90,58 @@ public sealed class ReportGroup
 
 public sealed record InsightSection(string Title, IReadOnlyList<string> Items);
 
+/// <summary>
+/// How to recognise a result whose work was skipped by the compiler.
+/// </summary>
+/// <param name="MaxOpsPerNsPerThread">Faster than this per thread is physically impossible for real work.</param>
+/// <param name="Advice">Test-specific advice, e.g. which strategy forces the work to happen.</param>
+/// <param name="WorkUnit">What one operation is called in this test (operations, nodes, ...).</param>
+public sealed record PlausibilityRule(double MaxOpsPerNsPerThread, string? Advice = null, string WorkUnit = "operations")
+{
+    /// <summary>Why a skipped result is not real, in plain language.</summary>
+    public const string Why =
+        "The compiler saw that the result could be worked out in advance (or that the work had no visible effect) and replaced the work with the answer. " +
+        "The answer is still correct, but the time says nothing about speed — it shows that the compiler is clever enough to skip pointless work.";
+
+    /// <summary>Where to see it for yourself.</summary>
+    public const string SeeCode = "The Code tab shows it: the work is missing from the machine code.";
+
+    /// <summary>The measured numbers when <paramref name="run"/> is impossibly fast, otherwise null.</summary>
+    public string? Check(RunResult run)
+    {
+        if (run.Status != RunStatus.Succeeded || run.Operations is not > 0 || run.ElapsedMs is not > 0)
+        {
+            return null;
+        }
+
+        var perNsPerThread = run.Operations.Value / (run.ElapsedMs.Value * 1_000_000.0) / Math.Max(1, run.Threads);
+        if (perNsPerThread <= MaxOpsPerNsPerThread)
+        {
+            return null;
+        }
+
+        var threads = run.Threads == 1 ? "one CPU core" : "each thread";
+        return $"It reported {run.Operations.Value:N0} {WorkUnit} in {Metrics.FormatMs(run.ElapsedMs.Value)}: about {FormatRate(perNsPerThread)} {WorkUnit} " +
+            $"per nanosecond on {threads}, while a CPU core manages at most about {FormatRate(MaxOpsPerNsPerThread)}.";
+    }
+
+    /// <summary>The full explanation for one run: numbers, why, advice.</summary>
+    public string Explain(string numbers) =>
+        string.Join("\n\n", new[] { "⚠ Work skipped — this result is too fast to be real.\n" + numbers, Why + " It is left out of the ranking.", Advice, SeeCode }
+            .Where(t => !string.IsNullOrEmpty(t)));
+
+    private static string FormatRate(double value) => value >= 100 ? $"{value:N0}" : value >= 10 ? $"{value:0}" : $"{value:0.#}";
+}
+
 /// <summary>All runs started together by one click on Run, with rankings and plain-language findings.</summary>
 public sealed class CycleReport
 {
     private const double NegligibleLeakBytes = 64 * 1024;
 
-    private CycleReport(IReadOnlyList<RunResult> runs, Func<string, double?>? plausibility = null)
+    private CycleReport(IReadOnlyList<RunResult> runs, Func<string, PlausibilityRule?>? plausibility = null)
     {
         _plausibility = plausibility;
+        _rule = plausibility?.Invoke(runs[0].BenchmarkId);
         Runs = runs.OrderBy(r => r.StartedAt).ToList();
         var first = Runs[0];
         CycleId = first.CycleId;
@@ -105,15 +152,14 @@ public sealed class CycleReport
             .GroupBy(r => $"{r.ConfigurationName}|{r.Strategy}|{r.Threads}|{r.Language}")
             .Select(g => new ReportGroup(g.ToList()))
             .ToList();
-        if (plausibility?.Invoke(first.BenchmarkId) is { } maxPerNs)
+        if (plausibility?.Invoke(first.BenchmarkId) is { } rule)
         {
             foreach (var group in Groups)
             {
                 var run = group.Succeeded.FirstOrDefault(r => r.Operations > 0 && r.ElapsedMs > 0);
                 if (run is not null)
                 {
-                    var opsPerNsPerThread = run.Operations!.Value / (run.ElapsedMs!.Value * 1_000_000.0) / Math.Max(1, run.Threads);
-                    group.WorkSkipped = opsPerNsPerThread > maxPerNs;
+                    group.SkippedExplanation = rule.Check(run) is { } numbers ? rule.Explain(numbers) : null;
                 }
             }
         }
@@ -124,7 +170,8 @@ public sealed class CycleReport
             .Select(kv => $"{kv.Key} = {FormatParameter(kv.Value)}"));
     }
 
-    private readonly Func<string, double?>? _plausibility;
+    private readonly Func<string, PlausibilityRule?>? _plausibility;
+    private readonly PlausibilityRule? _rule;
 
     public Guid? CycleId { get; }
     public DateTimeOffset StartedAt { get; }
@@ -145,7 +192,7 @@ public sealed class CycleReport
 
     /// <summary>Groups results into cycles; results from before cycles existed are grouped per test and minute.</summary>
     /// <param name="plausibility">Benchmark id → max plausible operations per ns per thread (detects skipped work).</param>
-    public static IReadOnlyList<CycleReport> Build(IEnumerable<RunResult> results, Func<string, double?>? plausibility = null) =>
+    public static IReadOnlyList<CycleReport> Build(IEnumerable<RunResult> results, Func<string, PlausibilityRule?>? plausibility = null) =>
         results
             .GroupBy(r => r.CycleId?.ToString() ?? $"{r.BenchmarkId}|{r.StartedAt.LocalDateTime:yyyyMMddHHmm}")
             .Select(g => new CycleReport(g.ToList(), plausibility))
@@ -181,10 +228,24 @@ public sealed class CycleReport
         var skipped = Groups.Where(g => g.WorkSkipped).ToList();
         if (skipped.Count > 0)
         {
-            headline.Add($"⚠ {string.Join(", ", skipped.Select(g => $"{g.Configuration} · {g.Strategy} · {g.ThreadsText}".Replace(" ·  ·", " ·", StringComparison.Ordinal)))} " +
-                $"finished in {string.Join(" / ", skipped.Select(g => Metrics.FormatMs(g.Median(Metrics.Speed) ?? 0)).Distinct())}. " +
-                "That is physically impossible for this much work: the compiler replaced the loop with a single calculation, so these runs did not really count. " +
-                "They are left out of the ranking (the Code tab shows the missing loop).");
+            var names = skipped.Select(g => g.Label.Replace(" ⚠ work skipped", string.Empty, StringComparison.Ordinal)).ToList();
+            var one = names.Count == 1;
+            var times = string.Join(" / ", skipped.Select(g => Metrics.FormatMs(g.Median(Metrics.Speed) ?? 0)).Distinct());
+            var items = new List<string>
+            {
+                $"{JoinNames(names)} {(one ? "was" : "were")} far too fast to be real: {(one ? "it" : "they")} finished in {times}. " +
+                $"A CPU core can do at most about {_rule?.MaxOpsPerNsPerThread ?? 0:0.#} {_rule?.WorkUnit ?? "operations"} per nanosecond; " +
+                $"{(one ? "this result needs" : "these results need")} far more than that.",
+                PlausibilityRule.Why,
+                $"That is why {(one ? "it is" : "they are")} marked \"⚠ work skipped\" and left out of the ranking and the winner tiles. Hover the ? next to it in the graphs for the numbers of each run.",
+            };
+            if (!string.IsNullOrEmpty(_rule?.Advice))
+            {
+                items.Add(_rule.Advice);
+            }
+
+            items.Add(PlausibilityRule.SeeCode);
+            sections.Add(new InsightSection("⚠ Work skipped — why some results are impossibly fast", items));
         }
 
         if (ranked.Count >= 1)
@@ -294,7 +355,7 @@ public sealed class CycleReport
         // Strategy comparison: per configuration when there are few, otherwise summarised per threading mode.
         var strategies = new List<string>();
         var comparisons = Groups.Where(g => g.Strategy is not null).GroupBy(g => g.ConfigThreadsKey)
-            .Select(g => g.Where(x => x.Median(Metrics.Speed) is > 0).OrderBy(x => x.Median(Metrics.Speed)).ToList())
+            .Select(g => g.Where(x => x.Median(Metrics.Speed) is > 0 && !x.WorkSkipped).OrderBy(x => x.Median(Metrics.Speed)).ToList())
             .Where(list => list.Count >= 2)
             .ToList();
         if (comparisons.Count <= 4)
@@ -336,6 +397,13 @@ public sealed class CycleReport
             }
 
             strategies.Add("Pick a single strategy above to compare the languages fairly on identical code.");
+        }
+
+        var skippedStrategies = Groups.Where(g => g.WorkSkipped && g.Strategy is not null).ToList();
+        if (skippedStrategies.Count > 0)
+        {
+            strategies.Add($"Not compared: {JoinNames(skippedStrategies.Select(g => $"{g.Configuration} '{g.Strategy}'").Distinct().ToList())} — " +
+                "the compiler skipped that work, so there is no real time to compare (see the warning at the top).");
         }
 
         Add("Strategies", strategies);
@@ -500,4 +568,7 @@ public sealed class CycleReport
 
     private static string FormatParameter(string value) =>
         long.TryParse(value, out var number) ? number.ToString("N0", System.Globalization.CultureInfo.CurrentCulture) : value;
+
+    private static string JoinNames(IReadOnlyList<string> names) =>
+        names.Count <= 1 ? string.Concat(names) : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
 }

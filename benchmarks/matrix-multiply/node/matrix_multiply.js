@@ -17,6 +17,19 @@ const STRATEGIES = ['naive', 'ikj', 'blocked'];
 // <strategy:naive>
 // Textbook i-j-k order: the inner loop walks B column by column (stride N), so for large N
 // almost every B access is a cache miss.
+// Peak resident memory of this process. On Linux VmHWM is used: VmHWM is this program's own peak. On Linux maxRSS also keeps the parent's peak from before exec (e.g. the GUI), so it can be far too high.
+function peakRssBytes() {
+  if (process.platform === 'linux') {
+    try {
+      const match = /^VmHWM:\s*(\d+)\s*kB/m.exec(require('node:fs').readFileSync('/proc/self/status', 'utf8'));
+      if (match) return Number(match[1]) * 1024;
+    } catch {
+      // fall back to maxRSS below
+    }
+  }
+  return process.resourceUsage().maxRSS * 1024; // maxRSS is in kilobytes
+}
+
 function multiplyNaive(a, b, c, n, rowStart, rowEnd, rowsDone) {
   for (let i = rowStart; i < rowEnd; i++) {
     const rowI = i * n;
@@ -329,7 +342,7 @@ async function main() {
   const heapAfter = heapUsed();
   await pool.close();
 
-  const peakMemoryBytes = process.resourceUsage().maxRSS * 1024; // maxRSS is in kilobytes
+  const peakMemoryBytes = peakRssBytes();
   const runtime = 'Node.js ' + process.version + ' (V8 ' + process.versions.v8 + ')';
   const n = BigInt(o.n);
 

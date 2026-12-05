@@ -517,6 +517,23 @@ static uint64_t peak_memory_bytes(void)
 #ifdef __APPLE__
     return (uint64_t)usage.ru_maxrss; // bytes on macOS
 #else
+    /* VmHWM is this program's own peak. On Linux ru_maxrss also keeps the parent's peak from before exec (e.g. the GUI), so it can be far too high. */
+    FILE *status = fopen("/proc/self/status", "r");
+    if (status != NULL)
+    {
+        char line[256];
+        unsigned long long kb = 0;
+        int found = 0;
+        while (!found && fgets(line, sizeof line, status) != NULL)
+        {
+            found = strncmp(line, "VmHWM:", 6) == 0 && sscanf(line + 6, "%llu", &kb) == 1;
+        }
+        fclose(status);
+        if (found)
+        {
+            return (uint64_t)kb * 1024ULL;
+        }
+    }
     return (uint64_t)usage.ru_maxrss * 1024ULL; // kilobytes on Linux
 #endif
 #endif

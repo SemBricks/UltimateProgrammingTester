@@ -90,6 +90,13 @@ public sealed class BenchmarkDefinition
     /// </summary>
     public double? MaxPlausibleOpsPerNsPerThread { get; init; }
 
+    /// <summary>Test-specific advice shown when a result is flagged as "work skipped" (e.g. which strategy forces the work).</summary>
+    public string? WorkSkippedAdvice { get; init; }
+
+    /// <summary>The rule that recognises skipped work, or null when this test has none.</summary>
+    public Reporting.PlausibilityRule? Plausibility =>
+        MaxPlausibleOpsPerNsPerThread is { } max ? new Reporting.PlausibilityRule(max, WorkSkippedAdvice, WorkUnit) : null;
+
     /// <summary>Limits for one language + strategy combination (e.g. Python bubble sort): language → strategy → parameter → limit.</summary>
     public Dictionary<string, Dictionary<string, Dictionary<string, StrategyLimit>>>? LanguageStrategyLimits { get; init; }
 

@@ -154,6 +154,14 @@
                       <TextBlock Text="★ most important" IsVisible="{Binding IsPrimary}" Foreground="#E0A030" VerticalAlignment="Center" />
                     </StackPanel>
                     <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource BarRowTemplate}" />
+                    <TextBlock Classes="warning" Text="{Binding SkippedNote}" Margin="0,4,0,0">
+                      <TextBlock.IsVisible>
+                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                          <Binding Path="HasSkippedNote" />
+                          <Binding Path="IsPrimary" />
+                        </MultiBinding>
+                      </TextBlock.IsVisible>
+                    </TextBlock>
                   </StackPanel>
                 </Border>
               </DataTemplate>

@@ -29,13 +29,22 @@ public sealed class ReportTests
         var cycle = Guid.NewGuid();
         var report = CycleReport.Build(
             [Run("Rust stable", "plain", 0.5456, cycle), Run("Rust stable", "opaque", 8527.8, cycle), Run("C# 10.0", "opaque", 10990.7, cycle)],
-            _ => 10).Single();
+            _ => new PlausibilityRule(10, "Tick only opaque.")).Single();
 
         var skipped = Assert.Single(report.Groups, g => g.WorkSkipped);
         Assert.Equal("plain", skipped.Strategy);
 
-        var insights = report.Insights(Metrics.Speed).SelectMany(s => s.Items).ToList();
-        Assert.Contains(insights, i => i.Contains("physically impossible", StringComparison.Ordinal));
+        Assert.Contains("too fast to be real", skipped.SkippedExplanation, StringComparison.Ordinal);
+        Assert.Contains("Tick only opaque.", skipped.SkippedExplanation, StringComparison.Ordinal);
+
+        var sections = report.Insights(Metrics.Speed);
+        var warning = sections[0];
+        Assert.StartsWith("⚠ Work skipped", warning.Title, StringComparison.Ordinal);
+        Assert.StartsWith("Rust stable · plain · 3 threads was far too fast", warning.Items[0], StringComparison.Ordinal);
+        Assert.Contains("Tick only opaque.", warning.Items);
+        Assert.DoesNotContain(sections, s => s.Title == "Strategies" && s.Items.Any(i => i.Contains("faster than", StringComparison.Ordinal)));
+        Assert.Contains(sections.Single(s => s.Title == "Strategies").Items, i => i.StartsWith("Not compared: Rust stable 'plain'", StringComparison.Ordinal));
+        var insights = sections.SelectMany(s => s.Items).ToList();
         Assert.Contains(insights, i => i.StartsWith("Rust stable · opaque", StringComparison.Ordinal) && i.Contains("fastest", StringComparison.Ordinal));
     }
 

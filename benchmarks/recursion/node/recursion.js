@@ -22,6 +22,19 @@ const ACKERMANN_CALLS = [
 
 // <strategy:fibonacci>
 // Naive recursive Fibonacci: millions of tiny calls, measuring the cost of a function call.
+// Peak resident memory of this process. On Linux VmHWM is used: VmHWM is this program's own peak. On Linux maxRSS also keeps the parent's peak from before exec (e.g. the GUI), so it can be far too high.
+function peakRssBytes() {
+  if (process.platform === 'linux') {
+    try {
+      const match = /^VmHWM:\s*(\d+)\s*kB/m.exec(require('node:fs').readFileSync('/proc/self/status', 'utf8'));
+      if (match) return Number(match[1]) * 1024;
+    } catch {
+      // fall back to maxRSS below
+    }
+  }
+  return process.resourceUsage().maxRSS * 1024; // maxRSS is in kilobytes
+}
+
 function fib(k) {
   return k < 2 ? k : fib(k - 1) + fib(k - 2);
 }
@@ -309,7 +322,7 @@ async function main() {
   const input = inputOf(o);
   const valid = r.allCorrect && r.checksum === r.expected * o.repeat;
   const calls = o.strategy === 'ackermann' ? ACKERMANN_CALLS[input] : 2 * fibLoop(input + 1) - 1;
-  const peakMemoryBytes = process.resourceUsage().maxRSS * 1024; // maxRSS is in kilobytes
+  const peakMemoryBytes = peakRssBytes();
   const runtime = 'Node.js ' + process.version + ' (V8 ' + process.versions.v8 + ')';
 
   process.stdout.write(

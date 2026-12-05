@@ -69,7 +69,7 @@ public sealed class MainViewModel : ViewModelBase
             toolchain.AddConfigurationCommand = new RelayCommand(() => AddConfiguration(captured));
         }
 
-        Reports = new ReportsViewModel(DeleteCycle, id => Benchmarks.FirstOrDefault(b => b.Id == id)?.MaxPlausibleOpsPerNsPerThread);
+        Reports = new ReportsViewModel(DeleteCycle, id => Benchmarks.FirstOrDefault(b => b.Id == id)?.Plausibility);
         CustomTests = new CustomTestsViewModel(_customStore, Toolchains, Configurations, OnCustomTestsChanged, OpenCustomTestInRunTab, AppendLog);
         Code = new CodeViewModel(Benchmarks, Configurations, () => _allResults, AppendLog);
 
@@ -609,10 +609,15 @@ public sealed class MainViewModel : ViewModelBase
                       $"CPU {Metrics.FormatMs(result.CpuTimeMs ?? 0)}, peak memory {Metrics.FormatBytes(result.PeakMemoryBytes ?? 0)}, " +
                       $"leaked {Metrics.FormatBytes(result.LeakedBytes ?? 0)} — {result.Runtime}"
                     : $"{result.Status}: {result.Error}");
+                if (Benchmarks.FirstOrDefault(b => b.Id == result.BenchmarkId)?.Plausibility is { } rule && rule.Check(result) is { } numbers)
+                {
+                    AppendLog(rule.Explain(numbers).Replace("\n\n", " ", StringComparison.Ordinal).Replace('\n', ' '));
+                }
+
                 AddResult(result);
                 batch.Add(result);
                 LiveChart = ChartViewModel.Build(
-                    CycleReport.Build(batch, id => Benchmarks.FirstOrDefault(b => b.Id == id)?.MaxPlausibleOpsPerNsPerThread)[0],
+                    CycleReport.Build(batch, id => Benchmarks.FirstOrDefault(b => b.Id == id)?.Plausibility)[0],
                     Metrics.Speed, isPrimary: true);
 
                 if (result.Status == RunStatus.Cancelled || token.IsCancellationRequested)
@@ -624,7 +629,9 @@ public sealed class MainViewModel : ViewModelBase
             var succeeded = batch.Count(r => r.Status == RunStatus.Succeeded);
             StatusText = token.IsCancellationRequested
                 ? $"Stopped after {batch.Count} of {requests.Count} runs."
-                : $"Finished: {succeeded} of {requests.Count} runs succeeded. Open the report for all graphs and findings.";
+                : $"Finished: {succeeded} of {requests.Count} runs succeeded." +
+                  (LiveChart?.HasSkippedNote == true ? " ⚠ Some results were impossibly fast (work skipped) — see the note under the graph." : string.Empty) +
+                  " Open the report for all graphs and findings.";
         }
         finally
         {

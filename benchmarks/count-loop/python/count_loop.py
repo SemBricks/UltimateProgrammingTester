@@ -157,6 +157,15 @@ def peak_memory_bytes():
             return int(counters.PeakWorkingSetSize)
         return None
     try:
+        if sys.platform.startswith("linux"):
+            # VmHWM is this program's own peak. On Linux ru_maxrss also keeps the parent's peak from before exec (e.g. the GUI), so it can be far too high.
+            try:
+                with open("/proc/self/status", encoding="ascii", errors="replace") as status:
+                    for line in status:
+                        if line.startswith("VmHWM:"):
+                            return int(line.split()[1]) * 1024
+            except (OSError, ValueError, IndexError):
+                pass
         import resource
         peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
         return peak if sys.platform == "darwin" else peak * 1024

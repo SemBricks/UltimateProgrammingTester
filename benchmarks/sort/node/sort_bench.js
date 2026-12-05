@@ -14,6 +14,19 @@ const { Worker, isMainThread, parentPort } = require('node:worker_threads');
 // snapshot() waits one event-loop turn and drains pending entries so nothing is missed.
 const { PerformanceObserver } = require('node:perf_hooks');
 
+// Peak resident memory of this process. On Linux VmHWM is used: VmHWM is this program's own peak. On Linux maxRSS also keeps the parent's peak from before exec (e.g. the GUI), so it can be far too high.
+function peakRssBytes() {
+  if (process.platform === 'linux') {
+    try {
+      const match = /^VmHWM:\s*(\d+)\s*kB/m.exec(require('node:fs').readFileSync('/proc/self/status', 'utf8'));
+      if (match) return Number(match[1]) * 1024;
+    } catch {
+      // fall back to maxRSS below
+    }
+  }
+  return process.resourceUsage().maxRSS * 1024; // maxRSS is in kilobytes
+}
+
 function createGcTracker() {
   let count = 0;
   let durationMs = 0;
@@ -432,7 +445,7 @@ async function main() {
   const heapAfter = heapUsed();
   if (pool) await pool.close();
 
-  const peakMemoryBytes = process.resourceUsage().maxRSS * 1024; // maxRSS is in kilobytes
+  const peakMemoryBytes = peakRssBytes();
   const runtime = 'Node.js ' + process.version + ' (V8 ' + process.versions.v8 + ')';
 
   process.stdout.write(

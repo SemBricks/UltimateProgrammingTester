@@ -515,6 +515,22 @@ std::uint64_t peak_memory_bytes()
 #ifdef __APPLE__
     return static_cast<std::uint64_t>(usage.ru_maxrss); // bytes on macOS
 #else
+    // VmHWM is this program's own peak. On Linux ru_maxrss also keeps the parent's peak from before exec (e.g. the GUI), so it can be far too high.
+    if (std::FILE *status = std::fopen("/proc/self/status", "r"))
+    {
+        char line[256];
+        unsigned long long kb = 0;
+        bool found = false;
+        while (!found && std::fgets(line, sizeof line, status) != nullptr)
+        {
+            found = std::strncmp(line, "VmHWM:", 6) == 0 && std::sscanf(line + 6, "%llu", &kb) == 1;
+        }
+        std::fclose(status);
+        if (found)
+        {
+            return static_cast<std::uint64_t>(kb) * 1024ULL;
+        }
+    }
     return static_cast<std::uint64_t>(usage.ru_maxrss) * 1024ULL; // kilobytes on Linux
 #endif
 #endif

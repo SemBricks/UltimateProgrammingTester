@@ -1,6 +1,7 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:UltimateTests.App.ViewModels"
+             xmlns:views="using:UltimateTests.App.Views"
              x:Class="UltimateTests.App.App"
              RequestedThemeVariant="Default">
   <Application.Resources>
@@ -18,7 +19,11 @@
                      Foreground="White" />
         </Grid>
         <StackPanel Grid.Column="2" VerticalAlignment="Center">
-          <TextBlock Text="{Binding Relative}" FontSize="12" />
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{Binding Relative}" FontSize="12" VerticalAlignment="Center"
+                       Classes.warning="{Binding IsSkipped}" />
+            <views:HelpIcon Text="{Binding Help}" Width="15" Height="15" />
+          </StackPanel>
           <TextBlock Text="{Binding Range}" IsVisible="{Binding HasRange}" FontSize="10" Opacity="0.6" />
         </StackPanel>
       </Grid>
