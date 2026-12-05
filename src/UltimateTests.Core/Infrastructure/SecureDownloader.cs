@@ -31,6 +31,8 @@ public sealed class SecureDownloader : IDisposable
         // Go (Google)
         "go.dev",
         "dl.google.com",
+        // Node.js
+        "nodejs.org",
     };
 
     private const int MaxRedirects = 5;

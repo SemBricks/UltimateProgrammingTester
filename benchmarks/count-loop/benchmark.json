@@ -71,6 +71,15 @@
         "opaque": "countOpaque",
         "plain": "countPlain"
       }
+    },
+    "node": {
+      "path": "node",
+      "entry": "count_loop",
+      "mainFile": "count_loop.js",
+      "symbols": {
+        "opaque": "countOpaque",
+        "plain": "countPlain"
+      }
     }
   },
   "strategyParameter": "mode",

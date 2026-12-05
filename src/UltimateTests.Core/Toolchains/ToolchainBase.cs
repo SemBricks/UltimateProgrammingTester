@@ -17,6 +17,7 @@ public abstract class ToolchainBase(AppPaths paths, SecureDownloader downloader)
         "RUSTUP_", "CARGO", "RUSTC", "RUSTFLAGS", "RUSTDOCFLAGS",
         "JAVA_", "_JAVA_", "JDK_JAVA_", "JAVA_HOME", "CLASSPATH",
         "GO", "CGO_",
+        "NODE_", "NPM_",
     ];
 
     protected AppPaths Paths { get; } = paths;
