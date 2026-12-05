@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:UltimateTests.App.ViewModels"
+             xmlns:views="using:UltimateTests.App.Views"
              x:Class="UltimateTests.App.Views.CodePaneView"
              x:DataType="vm:CodePaneViewModel">
   <Border Classes="card">
@@ -19,7 +20,7 @@
             </ComboBox.ItemTemplate>
           </ComboBox>
         </StackPanel>
-        <StackPanel Margin="0,0,12,6" Spacing="2">
+        <StackPanel Margin="0,0,12,6" Spacing="2" IsVisible="{Binding HasStrategies}">
           <TextBlock Classes="hint" Text="Strategy" />
           <ComboBox ItemsSource="{Binding Strategies}" SelectedItem="{Binding Strategy}" MinWidth="130" />
         </StackPanel>
@@ -30,7 +31,8 @@
         <CheckBox DockPanel.Dock="Right" Content="Whole file" IsChecked="{Binding ShowFullSource}" />
         <TextBlock FontWeight="SemiBold" Text="① Source code" VerticalAlignment="Center" />
       </DockPanel>
-      <TextBox Grid.Row="3" Classes="code" Text="{Binding SourceText, Mode=OneWay}" MinHeight="140" Margin="0,4,0,8" />
+      <views:CodeEditor Grid.Row="3" Code="{Binding SourceText, Mode=OneWay}" LanguageId="{Binding LanguageId}"
+                        IsReadOnly="True" MinHeight="140" Margin="0,4,0,8" />
 
       <TextBlock Grid.Row="4" FontWeight="SemiBold" Text="② Measured performance" />
       <TextBlock Grid.Row="5" Text="{Binding Measurements}" FontFamily="Cascadia Mono,Consolas,DejaVu Sans Mono,Menlo,monospace"

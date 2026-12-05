@@ -1,0 +1,150 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:UltimateTests.App.ViewModels"
+             xmlns:custom="using:UltimateTests.Core.Custom"
+             xmlns:views="using:UltimateTests.App.Views"
+             x:Class="UltimateTests.App.Views.CustomTestsView"
+             x:DataType="vm:CustomTestsViewModel">
+  <Grid ColumnDefinitions="260,*">
+    <!-- Test list -->
+    <DockPanel Margin="10,4,8,10">
+      <TextBlock DockPanel.Dock="Top" Classes="h2" Text="My tests" Margin="0,4,0,2" />
+      <TextBlock DockPanel.Dock="Top" Classes="hint" Margin="0,0,0,8"
+                 Text="Write your own test once per language. It then appears on the Run tab next to the built-in tests, with the same reports." />
+      <Button DockPanel.Dock="Top" Classes="accent" Content="+ New test" Command="{Binding NewCommand}"
+              HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,0,0,8" />
+      <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" Spacing="6" Margin="0,8,0,0">
+        <Button Content="Duplicate" Command="{Binding DuplicateCommand}" />
+        <Button Content="Delete" Command="{Binding DeleteCommand}" />
+      </StackPanel>
+      <ListBox ItemsSource="{Binding Tests}" SelectedItem="{Binding SelectedTest}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="custom:CustomTestDefinition">
+            <StackPanel Margin="0,2">
+              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="hint" Text="{Binding Modified, StringFormat='changed {0:d MMM yyyy, HH:mm}'}" />
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </DockPanel>
+
+    <Panel Grid.Column="1">
+      <StackPanel IsVisible="{Binding !HasSelection}" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8">
+        <TextBlock Classes="h1" Text="Create your own test" HorizontalAlignment="Center" />
+        <TextBlock Classes="hint" HorizontalAlignment="Center" TextAlignment="Center" MaxWidth="560"
+                   Text="You write one function, work(n, thread, threads), in every language you want to compare. The app takes care of timing, CPU and memory measurement, leak detection, multi-threading and reports." />
+        <Button Classes="accent big" Content="+ New test" Command="{Binding NewCommand}" HorizontalAlignment="Center" />
+      </StackPanel>
+
+      <Grid IsVisible="{Binding HasSelection}" Margin="4,4,10,10" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+        <!-- Test details -->
+        <Grid Grid.Row="0" ColumnDefinitions="2*,3*,Auto,Auto" Margin="0,0,0,8">
+          <StackPanel Spacing="2" Margin="0,0,10,0">
+            <TextBlock Classes="hint" Text="Name" />
+            <TextBox Text="{Binding Name}" FontSize="15" FontWeight="SemiBold" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="2" Margin="0,0,10,0">
+            <TextBlock Classes="hint" Text="What does it measure?" />
+            <TextBox Text="{Binding Description}" />
+          </StackPanel>
+          <StackPanel Grid.Column="2" Spacing="2" Margin="0,0,10,0">
+            <TextBlock Classes="hint" Text="Meaning of n" />
+            <TextBox Text="{Binding ParameterLabel}" Width="190" />
+          </StackPanel>
+          <StackPanel Grid.Column="3" Spacing="2">
+            <TextBlock Classes="hint" Text="Default n" />
+            <TextBox Text="{Binding DefaultN}" Width="140" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Language tabs -->
+        <ListBox Grid.Row="1" ItemsSource="{Binding Languages}" SelectedItem="{Binding SelectedLanguage}" Background="Transparent">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+              <WrapPanel />
+            </ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:CustomCodeViewModel">
+              <StackPanel Orientation="Horizontal" Spacing="6" Margin="4,0">
+                <Ellipse Width="10" Height="10" Fill="{Binding Color}" />
+                <TextBlock Text="{Binding TabLabel}" />
+              </StackPanel>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- Per-language toolbar -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,6,0,6">
+          <StackPanel Spacing="2" VerticalAlignment="Center">
+            <TextBlock>
+              <Run Text="Your function: " Foreground="Gray" />
+              <Run Text="{Binding SelectedLanguage.Signature, FallbackValue=''}" FontFamily="Cascadia Mono,Consolas,DejaVu Sans Mono,Menlo,monospace" />
+            </TextBlock>
+            <TextBlock Classes="hint"
+                       Text="Called on every thread with that thread's index; split the work yourself (see the example). The returned values are summed into the checksum." />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <TextBlock Text="Check with" VerticalAlignment="Center" Opacity="0.75" />
+            <ComboBox ItemsSource="{Binding SelectedLanguage.Configurations, FallbackValue={x:Null}}"
+                      SelectedItem="{Binding SelectedLanguage.Configuration, FallbackValue={x:Null}}" MinWidth="200">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:ConfigurationViewModel">
+                  <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Content="Reset to example" Command="{Binding ResetCodeCommand}" />
+            <Button Content="✓ Check this language" Command="{Binding CheckSelectedCommand}" Classes="accent" />
+            <Button Content="Check all languages" Command="{Binding CheckAllCommand}" />
+            <Button Content="Cancel" Command="{Binding CancelCommand}" IsVisible="{Binding IsBusy}" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Editor -->
+        <views:CodeEditor Grid.Row="3" x:Name="Editor"
+                          Code="{Binding SelectedLanguage.Code, FallbackValue={x:Null}}"
+                          LanguageId="{Binding SelectedLanguage.LanguageId, FallbackValue={x:Null}}"
+                          CaretText="{Binding SelectedLanguage.Caret, FallbackValue={x:Null}}" />
+
+        <!-- Check result + errors -->
+        <Border Grid.Row="4" Classes="card" Margin="0,8,0,0" Padding="10" MaxHeight="220">
+          <DockPanel>
+            <DockPanel DockPanel.Dock="Top">
+              <TextBlock DockPanel.Dock="Right" Classes="hint" Text="{Binding SelectedLanguage.Caret, FallbackValue=''}" />
+              <ProgressBar DockPanel.Dock="Right" IsIndeterminate="True" Width="120" Margin="10,0" IsVisible="{Binding IsBusy}" />
+              <TextBlock Text="{Binding SelectedLanguage.Result, FallbackValue=''}" TextWrapping="Wrap" FontWeight="SemiBold" />
+            </DockPanel>
+            <ScrollViewer Margin="0,6,0,0" IsVisible="{Binding SelectedLanguage.HasErrors, FallbackValue=False}">
+              <ItemsControl ItemsSource="{Binding SelectedLanguage.Errors, FallbackValue={x:Null}}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:CodeError">
+                    <Button Click="OnErrorClick" Tag="{Binding Line}" Background="Transparent" Padding="4,2"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Cursor="Hand"
+                            ToolTip.Tip="Click to jump to this line">
+                      <Grid ColumnDefinitions="70,*">
+                        <TextBlock Text="{Binding LineText}" Foreground="#E0A030" FontWeight="SemiBold" />
+                        <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"
+                                   FontFamily="Cascadia Mono,Consolas,DejaVu Sans Mono,Menlo,monospace" FontSize="12" />
+                      </Grid>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </DockPanel>
+        </Border>
+
+        <!-- Bottom bar -->
+        <Grid Grid.Row="5" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+          <TextBlock Text="{Binding Status}" TextWrapping="Wrap" VerticalAlignment="Center" />
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0">
+            <Button Content="Save" Command="{Binding SaveCommand}" />
+            <Button Classes="accent" Content="Save &amp; run on the Run tab →" Command="{Binding UseInRunTabCommand}" />
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </Panel>
+  </Grid>
+</UserControl>

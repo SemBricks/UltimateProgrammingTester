@@ -74,12 +74,14 @@ public sealed class CodePaneViewModel : ViewModelBase
         _results = results;
         _log = log;
         Configurations = configurations;
-        ShowCompiledCommand = new AsyncRelayCommand(ShowCompiledAsync, () => !IsBusy && Configuration is not null && Strategy is not null);
+        ShowCompiledCommand = new AsyncRelayCommand(ShowCompiledAsync, () => !IsBusy && Configuration is not null && (Strategy is not null || !HasStrategies));
         CancelCommand = new RelayCommand(() => _cts?.Cancel(), () => IsBusy);
     }
 
     public ObservableCollection<ConfigurationViewModel> Configurations { get; }
     public IReadOnlyList<string> Strategies => _owner.Benchmark?.Strategy?.Options ?? [];
+    public bool HasStrategies => Strategies.Count > 0;
+    public string? LanguageId => Configuration?.Model.Language;
     public AsyncRelayCommand ShowCompiledCommand { get; }
     public RelayCommand CancelCommand { get; }
 
@@ -176,6 +178,7 @@ public sealed class CodePaneViewModel : ViewModelBase
     public void OnBenchmarkChanged()
     {
         OnPropertyChanged(nameof(Strategies));
+        OnPropertyChanged(nameof(HasStrategies));
         if (Strategy is not null && !Strategies.Contains(Strategy))
         {
             _strategy = Strategies.FirstOrDefault();
@@ -225,6 +228,7 @@ public sealed class CodePaneViewModel : ViewModelBase
     private void Refresh()
     {
         OnPropertyChanged(nameof(StrategyDescription));
+        OnPropertyChanged(nameof(LanguageId));
         ShowCompiledCommand.NotifyCanExecuteChanged();
         _cts?.Cancel();
         CompiledTitle = "Compiled code";
@@ -278,7 +282,7 @@ public sealed class CodePaneViewModel : ViewModelBase
     {
         var benchmark = _owner.Benchmark;
         var configuration = Configuration;
-        var strategy = Strategy;
+        var strategy = Strategy ?? (HasStrategies ? null : Core.Custom.CustomTestStore.StrategyName);
         if (benchmark is null || configuration is null || strategy is null)
         {
             return;

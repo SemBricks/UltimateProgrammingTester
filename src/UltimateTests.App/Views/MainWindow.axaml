@@ -32,6 +32,9 @@
       <TabItem Header="Code">
         <views:CodeView DataContext="{Binding Code}" />
       </TabItem>
+      <TabItem Header="Custom tests">
+        <views:CustomTestsView DataContext="{Binding CustomTests}" />
+      </TabItem>
       <TabItem Header="All runs">
         <DockPanel Margin="10,4,10,10">
           <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="8" Margin="0,0,0,8">

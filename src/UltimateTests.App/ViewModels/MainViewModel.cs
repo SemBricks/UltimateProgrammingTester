@@ -4,6 +4,7 @@ using System.Numerics;
 using System.Text;
 using Avalonia.Threading;
 using UltimateTests.Core;
+using UltimateTests.Core.Custom;
 using UltimateTests.Core.Infrastructure;
 using UltimateTests.Core.Model;
 using UltimateTests.Core.Reporting;
@@ -17,6 +18,7 @@ public sealed class MainViewModel : ViewModelBase
 {
     public const int RunTab = 0;
     public const int ReportsTab = 1;
+    public const int CustomTab = 3;
 
     private const int MaxLogChars = 300_000;
 
@@ -26,6 +28,7 @@ public sealed class MainViewModel : ViewModelBase
     private readonly JsonFileStore<RunResult> _resultStore;
     private readonly JsonFileStore<BenchmarkConfiguration> _configurationStore;
     private readonly List<RunResult> _allResults = [];
+    private readonly CustomTestStore _customStore;
     private readonly StringBuilder _log = new();
     private readonly DispatcherTimer _logTimer;
     private bool _logDirty;
@@ -56,7 +59,8 @@ public sealed class MainViewModel : ViewModelBase
         _configurationStore = new JsonFileStore<BenchmarkConfiguration>(paths.ConfigurationsFile);
         _multiThreadCount = MaxThreads;
 
-        Benchmarks = BenchmarkCatalog.Load(paths.BenchmarksRoot);
+        _customStore = new CustomTestStore(paths);
+        Benchmarks = new ObservableCollection<BenchmarkDefinition>(LoadAllBenchmarks());
         Toolchains = registry.All.Select(t => new ToolchainViewModel(t, AppendLog, () => { })).ToList();
         foreach (var toolchain in Toolchains)
         {
@@ -65,6 +69,7 @@ public sealed class MainViewModel : ViewModelBase
         }
 
         Reports = new ReportsViewModel(DeleteCycle);
+        CustomTests = new CustomTestsViewModel(_customStore, Toolchains, Configurations, OnCustomTestsChanged, OpenCustomTestInRunTab, AppendLog);
         Code = new CodeViewModel(Benchmarks, Configurations, () => _allResults, AppendLog);
 
         RunCommand = new AsyncRelayCommand(RunSelectedAsync, () => !IsRunning, ex => AppendLog("Unexpected error: " + ex));
@@ -91,13 +96,15 @@ public sealed class MainViewModel : ViewModelBase
 
     // ---------------------------------------------------------------- collections & sub view models
 
-    public IReadOnlyList<BenchmarkDefinition> Benchmarks { get; }
+    /// <summary>Built-in tests followed by the user's custom tests.</summary>
+    public ObservableCollection<BenchmarkDefinition> Benchmarks { get; }
     public ObservableCollection<ParameterInputViewModel> Parameters { get; } = [];
     public IReadOnlyList<ToolchainViewModel> Toolchains { get; }
     public ObservableCollection<ConfigurationViewModel> Configurations { get; } = [];
     public ObservableCollection<ResultRowViewModel> Results { get; } = [];
     public ReportsViewModel Reports { get; }
     public CodeViewModel Code { get; }
+    public CustomTestsViewModel CustomTests { get; }
 
     public AsyncRelayCommand RunCommand { get; }
     public RelayCommand StopCommand { get; }
@@ -331,6 +338,7 @@ public sealed class MainViewModel : ViewModelBase
     public void Shutdown()
     {
         _logTimer.Stop();
+        CustomTests.SaveIfDirty();
         _runCts?.Cancel();
         foreach (var toolchain in Toolchains)
         {
@@ -344,6 +352,43 @@ public sealed class MainViewModel : ViewModelBase
         await using var writer = new StreamWriter(stream, new UTF8Encoding(true));
         CsvExporter.Write(writer, snapshot);
         StatusText = $"Exported {snapshot.Count} results.";
+    }
+
+    // ---------------------------------------------------------------- custom tests
+
+    private List<BenchmarkDefinition> LoadAllBenchmarks()
+    {
+        var all = BenchmarkCatalog.Load(_paths.BenchmarksRoot).ToList();
+        try
+        {
+            all.AddRange(BenchmarkCatalog.Load(_customStore.TestsRoot).Where(b => b.Custom).OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            AppendLog("Could not load custom tests: " + ex.Message);
+        }
+
+        return all;
+    }
+
+    /// <summary>Reloads the test list after a custom test was created, saved or deleted (keeps the current selection).</summary>
+    private void OnCustomTestsChanged(string? changedId)
+    {
+        var selectedId = SelectedBenchmark?.Id;
+        var codeId = Code.Benchmark?.Id;
+        var fresh = LoadAllBenchmarks();
+        Benchmarks.ReplaceAll(fresh);
+        _selectedBenchmark = null;
+        SelectedBenchmark = fresh.FirstOrDefault(b => b.Id == selectedId) ?? fresh.FirstOrDefault();
+        Code.Benchmark = fresh.FirstOrDefault(b => b.Id == codeId) ?? SelectedBenchmark;
+    }
+
+    private void OpenCustomTestInRunTab(string id)
+    {
+        OnCustomTestsChanged(id);
+        SelectedBenchmark = Benchmarks.FirstOrDefault(b => b.Id == id) ?? SelectedBenchmark;
+        SelectedTabIndex = RunTab;
+        StatusText = $"“{SelectedBenchmark?.Name}” is selected — choose languages and threads, then press Run.";
     }
 
     // ---------------------------------------------------------------- configurations
