@@ -16,9 +16,12 @@ public sealed class ReportsViewModel : ViewModelBase
 
     public const string AllStrategies = "All strategies";
 
-    public ReportsViewModel(Action<Guid?> deleteCycle)
+    private readonly Func<string, double?> _plausibility;
+
+    public ReportsViewModel(Action<Guid?> deleteCycle, Func<string, double?> plausibility)
     {
         _deleteCycle = deleteCycle;
+        _plausibility = plausibility;
         DeleteCycleCommand = new RelayCommand(() =>
         {
             if (SelectedCycle is { } cycle)
@@ -86,7 +89,7 @@ public sealed class ReportsViewModel : ViewModelBase
     public void Reload(IEnumerable<RunResult> results, Guid? select = null)
     {
         var previous = select ?? SelectedCycle?.CycleId;
-        var cycles = CycleReport.Build(results);
+        var cycles = CycleReport.Build(results, _plausibility);
         Cycles.ReplaceAll(cycles);
         OnPropertyChanged(nameof(HasCycles));
         _selectedCycle = null;
@@ -119,7 +122,7 @@ public sealed class ReportsViewModel : ViewModelBase
         Insights.ReplaceAll(report.Insights(SelectedMetric));
 
         Winners.ReplaceAll(Metrics.All
-            .Select(m => (Metric: m, Best: report.Ranked(m).FirstOrDefault(g => g.Median(m) is not null)))
+            .Select(m => (Metric: m, Best: report.Ranked(m).FirstOrDefault(g => g.Median(m) is not null && !g.WorkSkipped)))
             .Where(x => x.Best is not null && report.Groups.Count(g => g.Median(x.Metric) is not null) > 1)
             .Select(x => new WinnerCardViewModel(
                 char.ToUpperInvariant(x.Metric.BestWord[0]) + x.Metric.BestWord[1..],

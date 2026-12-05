@@ -68,7 +68,7 @@ public sealed class MainViewModel : ViewModelBase
             toolchain.AddConfigurationCommand = new RelayCommand(() => AddConfiguration(captured));
         }
 
-        Reports = new ReportsViewModel(DeleteCycle);
+        Reports = new ReportsViewModel(DeleteCycle, id => Benchmarks.FirstOrDefault(b => b.Id == id)?.MaxPlausibleOpsPerNsPerThread);
         CustomTests = new CustomTestsViewModel(_customStore, Toolchains, Configurations, OnCustomTestsChanged, OpenCustomTestInRunTab, AppendLog);
         Code = new CodeViewModel(Benchmarks, Configurations, () => _allResults, AppendLog);
 
@@ -602,7 +602,9 @@ public sealed class MainViewModel : ViewModelBase
                     : $"{result.Status}: {result.Error}");
                 AddResult(result);
                 batch.Add(result);
-                LiveChart = ChartViewModel.Build(CycleReport.Build(batch)[0], Metrics.Speed, isPrimary: true);
+                LiveChart = ChartViewModel.Build(
+                    CycleReport.Build(batch, id => Benchmarks.FirstOrDefault(b => b.Id == id)?.MaxPlausibleOpsPerNsPerThread)[0],
+                    Metrics.Speed, isPrimary: true);
 
                 if (result.Status == RunStatus.Cancelled || token.IsCancellationRequested)
                 {

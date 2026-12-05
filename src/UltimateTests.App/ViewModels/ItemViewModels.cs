@@ -306,13 +306,18 @@ public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewMo
             return new ChartViewModel(metric, [], isPrimary);
         }
 
-        var best = ranked[0].Median(metric)!.Value;
+        var bestGroup = ranked.FirstOrDefault(g => !g.WorkSkipped) ?? ranked[0];
+        var best = bestGroup.Median(metric)!.Value;
         var max = Math.Max(ranked.Max(g => Math.Max(0, g.Median(metric)!.Value)), 1e-9);
         var rows = ranked.Select((g, index) =>
         {
             var value = g.Median(metric)!.Value;
             string relative;
-            if (index == 0)
+            if (g.WorkSkipped)
+            {
+                relative = "work skipped";
+            }
+            else if (g == bestGroup)
             {
                 relative = "best";
             }
@@ -326,7 +331,7 @@ public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewMo
             }
 
             var range = g.Range(metric) is { } r ? $"{metric.Format(r.Min)} – {metric.Format(r.Max)}" : null;
-            return new BarRowViewModel(g.Label, metric.Format(value), Math.Max(0, value) / max * 100, LanguageColors.For(g.Language), relative, range, index == 0);
+            return new BarRowViewModel(g.Label, metric.Format(value), Math.Max(0, value) / max * 100, LanguageColors.For(g.Language), relative, range, g == bestGroup);
         }).ToList();
         return new ChartViewModel(metric, rows, isPrimary);
     }

@@ -17,6 +17,10 @@ public sealed class ReportGroup
     }
 
     public IReadOnlyList<RunResult> Runs { get; }
+
+    /// <summary>True when the measured time is physically impossible for the work: the compiler skipped it.</summary>
+    public bool WorkSkipped { get; internal set; }
+
     public string Language { get; }
     public string LanguageName { get; }
     public string Configuration { get; }
@@ -25,7 +29,8 @@ public sealed class ReportGroup
 
     public string ThreadsText => Threads == 1 ? "single-threaded" : $"{Threads} threads";
 
-    public string Label => string.Join(" · ", new[] { Configuration, Strategy, ThreadsText }.Where(s => !string.IsNullOrEmpty(s)));
+    public string Label => string.Join(" · ", new[] { Configuration, Strategy, ThreadsText }.Where(s => !string.IsNullOrEmpty(s))) +
+        (WorkSkipped ? " ⚠ work skipped" : string.Empty);
 
     /// <summary>Same configuration + strategy, ignoring threads (for scaling comparisons).</summary>
     public string ConfigStrategyKey => $"{Configuration}|{Strategy}";
@@ -66,8 +71,9 @@ public sealed class CycleReport
 {
     private const double NegligibleLeakBytes = 64 * 1024;
 
-    private CycleReport(IReadOnlyList<RunResult> runs)
+    private CycleReport(IReadOnlyList<RunResult> runs, Func<string, double?>? plausibility = null)
     {
+        _plausibility = plausibility;
         Runs = runs.OrderBy(r => r.StartedAt).ToList();
         var first = Runs[0];
         CycleId = first.CycleId;
@@ -78,12 +84,26 @@ public sealed class CycleReport
             .GroupBy(r => $"{r.ConfigurationName}|{r.Strategy}|{r.Threads}|{r.Language}")
             .Select(g => new ReportGroup(g.ToList()))
             .ToList();
+        if (plausibility?.Invoke(first.BenchmarkId) is { } maxPerNs)
+        {
+            foreach (var group in Groups)
+            {
+                var run = group.Succeeded.FirstOrDefault(r => r.Operations > 0 && r.ElapsedMs > 0);
+                if (run is not null)
+                {
+                    var opsPerNsPerThread = run.Operations!.Value / (run.ElapsedMs!.Value * 1_000_000.0) / Math.Max(1, run.Threads);
+                    group.WorkSkipped = opsPerNsPerThread > maxPerNs;
+                }
+            }
+        }
 
         var strategyKeys = Runs.Where(r => r.Strategy is not null).Select(r => r.Strategy).Distinct().ToList();
         ParametersText = string.Join(", ", first.Parameters
             .Where(kv => strategyKeys.Count == 0 || !strategyKeys.Contains(kv.Value))
             .Select(kv => $"{kv.Key} = {FormatParameter(kv.Value)}"));
     }
+
+    private readonly Func<string, double?>? _plausibility;
 
     public Guid? CycleId { get; }
     public DateTimeOffset StartedAt { get; }
@@ -103,16 +123,17 @@ public sealed class CycleReport
         (SucceededCount < Runs.Count ? $" · {Runs.Count - SucceededCount} failed" : string.Empty);
 
     /// <summary>Groups results into cycles; results from before cycles existed are grouped per test and minute.</summary>
-    public static IReadOnlyList<CycleReport> Build(IEnumerable<RunResult> results) =>
+    /// <param name="plausibility">Benchmark id → max plausible operations per ns per thread (detects skipped work).</param>
+    public static IReadOnlyList<CycleReport> Build(IEnumerable<RunResult> results, Func<string, double?>? plausibility = null) =>
         results
             .GroupBy(r => r.CycleId?.ToString() ?? $"{r.BenchmarkId}|{r.StartedAt.LocalDateTime:yyyyMMddHHmm}")
-            .Select(g => new CycleReport(g.ToList()))
+            .Select(g => new CycleReport(g.ToList(), plausibility))
             .OrderByDescending(c => c.StartedAt)
             .ToList();
 
     /// <summary>Groups ordered best-first by <paramref name="metric"/>; groups without a value come last.</summary>
     public IReadOnlyList<ReportGroup> Ranked(MetricInfo metric) =>
-        Groups.OrderBy(g => g.Median(metric) is null ? 1 : 0).ThenBy(g => g.Median(metric) ?? 0).ThenBy(g => g.Label).ToList();
+        Groups.OrderBy(g => g.Median(metric) is null ? 2 : g.WorkSkipped ? 1 : 0).ThenBy(g => g.Median(metric) ?? 0).ThenBy(g => g.Label).ToList();
 
     /// <summary>A copy of this report containing only the runs of one strategy (null = all).</summary>
     public CycleReport WithStrategy(string? strategy)
@@ -123,7 +144,7 @@ public sealed class CycleReport
         }
 
         var runs = Runs.Where(r => r.Strategy == strategy).ToList();
-        return runs.Count == 0 ? this : new CycleReport(runs);
+        return runs.Count == 0 ? this : new CycleReport(runs, _plausibility);
     }
 
     public IReadOnlyList<string> Strategies => Runs.Select(r => r.Strategy).OfType<string>().Distinct().ToList();
@@ -132,10 +153,19 @@ public sealed class CycleReport
     public IReadOnlyList<InsightSection> Insights(MetricInfo primary)
     {
         var sections = new List<InsightSection>();
-        var ranked = Ranked(primary).Where(g => g.Median(primary) is not null).ToList();
+        var ranked = Ranked(primary).Where(g => g.Median(primary) is not null && !g.WorkSkipped).ToList();
 
         // Headline.
         var headline = new List<string>();
+        var skipped = Groups.Where(g => g.WorkSkipped).ToList();
+        if (skipped.Count > 0)
+        {
+            headline.Add($"⚠ {string.Join(", ", skipped.Select(g => $"{g.Configuration} · {g.Strategy} · {g.ThreadsText}".Replace(" ·  ·", " ·", StringComparison.Ordinal)))} " +
+                $"finished in {string.Join(" / ", skipped.Select(g => Metrics.FormatMs(g.Median(Metrics.Speed) ?? 0)).Distinct())}. " +
+                "That is physically impossible for this much work: the compiler replaced the loop with a single calculation, so these runs did not really count. " +
+                "They are left out of the ranking (the Code tab shows the missing loop).");
+        }
+
         if (ranked.Count >= 1)
         {
             var best = ranked[0];

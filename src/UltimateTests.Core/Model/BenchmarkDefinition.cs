@@ -26,6 +26,12 @@ public sealed class BenchmarkDefinition
     /// <summary>Per-language parameter limits (e.g. Python only up to a smaller N): language → parameter key → limit.</summary>
     public Dictionary<string, Dictionary<string, StrategyLimit>>? LanguageLimits { get; init; }
 
+    /// <summary>
+    /// Upper bound for real work: a result faster than this many operations per nanosecond per thread is physically
+    /// impossible, so the compiler must have skipped the work (e.g. replaced a counting loop by one multiplication).
+    /// </summary>
+    public double? MaxPlausibleOpsPerNsPerThread { get; init; }
+
     /// <summary>True for tests the user created in the Custom tests tab.</summary>
     public bool Custom { get; init; }
 
