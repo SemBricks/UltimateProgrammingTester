@@ -225,7 +225,7 @@ static void Print(RunResult r)
         Console.WriteLine(
             $"    time {r.ElapsedMs:N1} ms (process {r.ProcessWallMs:N1} ms)  peak memory {r.PeakMemoryBytes / 1048576.0:N1} MB " +
             $"(host-sampled {r.HostPeakMemoryBytes / 1048576.0:N1} MB)  leaked {r.LeakedBytes:N0} B  allocated {r.AllocatedBytes:N0} B");
-        Console.WriteLine($"    {r.Runtime}");
+        Console.WriteLine($"    {r.Runtime} · checksum {r.Checksum}");
     }
     else
     {

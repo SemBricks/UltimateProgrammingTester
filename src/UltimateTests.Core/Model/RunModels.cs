@@ -61,6 +61,9 @@ public sealed class RunResult
     public string? Runtime { get; set; }
 
     public ulong? Operations { get; set; }
+
+    /// <summary>Result fingerprint reported by the test; must be identical across languages for the same parameters.</summary>
+    public string? Checksum { get; set; }
     public bool? Valid { get; set; }
 
     /// <summary>Time spent in the measured section (reported by the benchmark itself).</summary>

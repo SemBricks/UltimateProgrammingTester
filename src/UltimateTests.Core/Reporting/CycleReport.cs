@@ -163,6 +163,24 @@ public sealed class CycleReport
                 string.Join("; ", failed.Take(3).Select(r => $"{r.ConfigurationName} — {r.Status}: {r.Error}")));
         }
 
+        // Cross-language correctness: same parameters must give the same fingerprint everywhere.
+        var fingerprints = Runs.Where(r => r.Status == RunStatus.Succeeded && r.Checksum is not null)
+            .GroupBy(r => r.ParametersText)
+            .Select(g => g.GroupBy(r => r.Checksum).ToList())
+            .ToList();
+        if (fingerprints.Count > 0 && fingerprints.All(f => f.Count == 1))
+        {
+            var languages = Runs.Select(r => r.LanguageName).Distinct().Count();
+            headline.Add(languages > 1
+                ? $"All {languages} languages produced exactly the same result (checksum {fingerprints[0][0].Key}) — the comparison is apples to apples."
+                : $"Every run produced the same result (checksum {fingerprints[0][0].Key}).");
+        }
+        else if (fingerprints.Any(f => f.Count > 1))
+        {
+            headline.Add("Warning: not all runs produced the same result for the same input — " + string.Join("; ",
+                fingerprints.Where(f => f.Count > 1).SelectMany(f => f).Select(g => $"{string.Join(", ", g.Select(r => r.LanguageName).Distinct())}: {g.Key}")));
+        }
+
         Add("Headline", headline);
 
         // Multi-threading scaling.

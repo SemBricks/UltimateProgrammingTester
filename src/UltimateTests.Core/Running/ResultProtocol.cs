@@ -42,6 +42,9 @@ public static class ResultProtocol
 
         result.Runtime = String(root, "runtime");
         result.Operations = root.TryGetProperty("operations", out var ops) && ops.TryGetUInt64(out var o) ? o : null;
+        result.Checksum = root.TryGetProperty("checksum", out var checksum) && checksum.ValueKind is JsonValueKind.Number or JsonValueKind.String
+            ? checksum.ToString()
+            : null;
         result.Valid = root.TryGetProperty("valid", out var valid) && valid.ValueKind is JsonValueKind.True or JsonValueKind.False ? valid.GetBoolean() : null;
         result.ElapsedMs = Int64(root, "elapsedNs") is { } ns ? ns / 1_000_000.0 : null;
         result.CpuTimeMs = Int64(root, "cpuTimeNs") is { } cpu and > 0 ? cpu / 1_000_000.0 : null;
