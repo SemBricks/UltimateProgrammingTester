@@ -15,7 +15,7 @@ public sealed class ToolchainRegistry
     public IReadOnlyList<IToolchain> All { get; }
 
     public static ToolchainRegistry CreateDefault(AppPaths paths, SecureDownloader downloader) =>
-        new([new DotNetToolchain(paths, downloader), new RustToolchain(paths, downloader)]);
+        new([new DotNetToolchain(paths, downloader), new RustToolchain(paths, downloader), new GoToolchain(paths, downloader)]);
 
     public IToolchain Get(string id) =>
         _byId.TryGetValue(id, out var toolchain) ? toolchain : throw new ArgumentException($"Unknown language '{id}'.");
