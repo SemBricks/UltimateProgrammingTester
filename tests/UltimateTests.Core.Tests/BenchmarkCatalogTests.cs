@@ -103,3 +103,20 @@ public sealed class LanguageLimitTests
         Assert.Throws<ArgumentException>(() => Sort().CheckLanguageLimits("python", p));
     }
 }
+
+public sealed class WorkEstimateTests
+{
+    private static BenchmarkDefinition Load(string id) =>
+        BenchmarkCatalog.Load(Path.Combine(AppContext.BaseDirectory, "benchmarks")).Single(b => b.Id == id);
+
+    [Theory]
+    [InlineData("6", 4398)]
+    [InlineData("18", 68332206)]
+    [InlineData("21", 613766494)]
+    public void BinaryTreesEstimateMatchesReference(string depth, long expected) =>
+        Assert.Equal(expected, (long)Load("binary-trees").EstimateWork(new Dictionary<string, string> { ["depth"] = depth })!.Value);
+
+    [Fact]
+    public void ProductOfWorkParametersByDefault() =>
+        Assert.Equal(2_000_000_000L, (long)Load("count-loop").EstimateWork(new Dictionary<string, string> { ["x"] = "2000", ["y"] = "1.000.000" })!.Value);
+}

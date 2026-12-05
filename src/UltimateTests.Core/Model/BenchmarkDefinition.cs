@@ -14,6 +14,58 @@ public sealed class BenchmarkDefinition
     /// <summary>Key of the choice parameter whose values are alternative implementations (strategies).</summary>
     public string? StrategyParameter { get; init; }
 
+    /// <summary>
+    /// Optional named formula for the workload estimate when it is not simply the product of the work parameters
+    /// (e.g. "binary-trees": exact number of nodes for a depth).
+    /// </summary>
+    public string? WorkFormula { get; init; }
+
+    /// <summary>Estimated amount of work for the given (raw) parameter values, or null when it can't be computed.</summary>
+    public System.Numerics.BigInteger? EstimateWork(IReadOnlyDictionary<string, string> values)
+    {
+        long Value(string key) =>
+            values.TryGetValue(key, out var raw) &&
+            long.TryParse(new string(raw.Where(char.IsAsciiDigit).ToArray()), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var v)
+                ? v
+                : -1;
+
+        if (WorkFormula == "binary-trees")
+        {
+            var n = Value("depth");
+            if (n is < 0 or > 40)
+            {
+                return null;
+            }
+
+            const int minDepth = 4;
+            var maxDepth = (int)Math.Max(minDepth + 2, n);
+            System.Numerics.BigInteger Nodes(int d) => (System.Numerics.BigInteger.One << (d + 1)) - 1;
+            var total = Nodes(maxDepth + 1) + Nodes(maxDepth);
+            for (var d = minDepth; d <= maxDepth; d += 2)
+            {
+                total += (System.Numerics.BigInteger.One << (maxDepth - d + minDepth)) * Nodes(d);
+            }
+
+            return total;
+        }
+
+        System.Numerics.BigInteger product = 1;
+        var any = false;
+        foreach (var p in Parameters.Where(p => p.Work && !p.IsChoice))
+        {
+            var v = Value(p.Key);
+            if (v < 0)
+            {
+                return null;
+            }
+
+            product *= v;
+            any = true;
+        }
+
+        return any ? product : null;
+    }
+
     /// <summary>What one unit of work is called (e.g. "increments"), used for the workload estimate.</summary>
     public string WorkUnit { get; init; } = "operations";
 

@@ -3,7 +3,7 @@
   "name": "Binary trees (allocation & GC)",
   "description": "Builds tens of millions of small tree nodes, counts them and throws them away again, while one long-lived tree stays in memory. The classic stress test for memory management: allocator, garbage collector and memory layout. Multi-threaded: the many short-lived trees are built in parallel.",
   "strategyParameter": "strategy",
-  "workUnit": "tree nodes (approx.)",
+  "workUnit": "tree nodes",
   "maxPlausibleOpsPerNsPerThread": 3,
   "parameters": [
     {
@@ -21,8 +21,14 @@
       "label": "Strategy",
       "kind": "choice",
       "default": "heap",
-      "defaultSelection": [ "heap", "arena" ],
-      "options": [ "heap", "arena" ],
+      "defaultSelection": [
+        "heap",
+        "arena"
+      ],
+      "options": [
+        "heap",
+        "arena"
+      ],
       "optionDescriptions": {
         "heap": "Every node is a normal object (new / Box / malloc) — tests the allocator and garbage collector",
         "arena": "Nodes live in one big array per thread — the same work without per-node allocations"
@@ -30,18 +36,90 @@
       "description": "heap shows how each language copes with millions of short-lived objects; arena shows the raw speed of the same work without the memory manager."
     }
   ],
-  "quickParameters": { "depth": "6" },
+  "quickParameters": {
+    "depth": "6"
+  },
   "languageLimits": {
-    "python": { "depth": { "max": 16, "reason": "Python is interpreted; depth 18 means 68 million Python objects and takes minutes. Lower the depth to 16 or less, or untick Python." } }
+    "python": {
+      "depth": {
+        "max": 16,
+        "reason": "Python is interpreted; depth 18 means 68 million Python objects and takes minutes. Lower the depth to 16 or less, or untick Python."
+      }
+    }
   },
   "implementations": {
-    "csharp": { "path": "csharp", "entry": "BinaryTrees", "mainFile": "Program.cs", "symbols": { "heap": "BottomUpTree", "arena": "BottomUpTreeArena" } },
-    "rust": { "path": "rust", "entry": "binary_trees", "mainFile": "src/main.rs", "symbols": { "heap": "bottom_up_tree", "arena": "bottom_up_tree_arena" } },
-    "java": { "path": "java", "entry": "BinaryTrees", "mainFile": "BinaryTrees.java", "symbols": { "heap": "bottomUpTree", "arena": "bottomUpTreeArena" } },
-    "go": { "path": "go", "entry": "binary_trees", "mainFile": "main.go", "symbols": { "heap": "bottomUpTree", "arena": "bottomUpTreeArena" } },
-    "c": { "path": "c", "entry": "binary_trees", "mainFile": "binary_trees.c", "symbols": { "heap": "bottomUpTree", "arena": "bottomUpTreeArena" } },
-    "cpp": { "path": "cpp", "entry": "binary_trees", "mainFile": "binary_trees.cpp", "symbols": { "heap": "bottomUpTree", "arena": "bottomUpTreeArena" } },
-    "node": { "path": "node", "entry": "binary_trees", "mainFile": "binary_trees.js", "symbols": { "heap": "bottomUpTree", "arena": "bottomUpTreeArena" } },
-    "python": { "path": "python", "entry": "binary_trees", "mainFile": "binary_trees.py", "symbols": { "heap": "bottomUpTree", "arena": "bottomUpTreeArena" } }
-  }
+    "csharp": {
+      "path": "csharp",
+      "entry": "BinaryTrees",
+      "mainFile": "Program.cs",
+      "symbols": {
+        "heap": "BottomUpTree",
+        "arena": "BottomUpTreeArena"
+      }
+    },
+    "rust": {
+      "path": "rust",
+      "entry": "binary_trees",
+      "mainFile": "src/main.rs",
+      "symbols": {
+        "heap": "bottom_up_tree",
+        "arena": "bottom_up_tree_arena"
+      }
+    },
+    "java": {
+      "path": "java",
+      "entry": "BinaryTrees",
+      "mainFile": "BinaryTrees.java",
+      "symbols": {
+        "heap": "bottomUpTree",
+        "arena": "bottomUpTreeArena"
+      }
+    },
+    "go": {
+      "path": "go",
+      "entry": "binary_trees",
+      "mainFile": "main.go",
+      "symbols": {
+        "heap": "bottomUpTree",
+        "arena": "bottomUpTreeArena"
+      }
+    },
+    "c": {
+      "path": "c",
+      "entry": "binary_trees",
+      "mainFile": "binary_trees.c",
+      "symbols": {
+        "heap": "bottomUpTree",
+        "arena": "bottomUpTreeArena"
+      }
+    },
+    "cpp": {
+      "path": "cpp",
+      "entry": "binary_trees",
+      "mainFile": "binary_trees.cpp",
+      "symbols": {
+        "heap": "bottomUpTree",
+        "arena": "bottomUpTreeArena"
+      }
+    },
+    "node": {
+      "path": "node",
+      "entry": "binary_trees",
+      "mainFile": "binary_trees.js",
+      "symbols": {
+        "heap": "bottomUpTree",
+        "arena": "bottomUpTreeArena"
+      }
+    },
+    "python": {
+      "path": "python",
+      "entry": "binary_trees",
+      "mainFile": "binary_trees.py",
+      "symbols": {
+        "heap": "bottomUpTree",
+        "arena": "bottomUpTreeArena"
+      }
+    }
+  },
+  "workFormula": "binary-trees"
 }

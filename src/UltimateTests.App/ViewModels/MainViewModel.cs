@@ -747,21 +747,8 @@ public sealed class MainViewModel : ViewModelBase
 
     private void UpdateWorkEstimate()
     {
-        BigInteger product = 1;
-        var count = 0;
-        foreach (var parameter in Parameters.Where(p => p.IsInteger && p.IsWork))
-        {
-            if (!BigInteger.TryParse(new string(parameter.Value.Where(char.IsAsciiDigit).ToArray()), NumberStyles.None, CultureInfo.InvariantCulture, out var value))
-            {
-                WorkEstimate = string.Empty;
-                return;
-            }
-
-            product *= value;
-            count++;
-        }
-
-        WorkEstimate = count > 0 ? $"= {product:N0} {SelectedBenchmark?.WorkUnit ?? "operations"} per run" : string.Empty;
+        var work = SelectedBenchmark?.EstimateWork(Parameters.ToDictionary(p => p.Key, p => p.Value));
+        WorkEstimate = work is { } w ? $"= {w:N0} {SelectedBenchmark!.WorkUnit} per run" : string.Empty;
     }
 
     /// <summary>Thread-safe; the text box is refreshed by a timer so heavy output never floods the UI.</summary>
