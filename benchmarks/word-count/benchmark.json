@@ -1,0 +1,65 @@
+{
+  "id": "word-count",
+  "name": "Word count (hash map)",
+  "description": "Counts how often every word occurs in a generated text (exactly the same text in every language) and finds the 10 most common words. Strings, hashing and many small allocations — the most real-world test, where memory and garbage collection matter. Multi-threaded: every thread counts part of the text, then the counts are merged.",
+  "strategyParameter": "strategy",
+  "workUnit": "words",
+  "maxPlausibleOpsPerNsPerThread": 2,
+  "parameters": [
+    {
+      "key": "words",
+      "label": "How many words (W)",
+      "kind": "integer",
+      "default": "5000000",
+      "min": 1,
+      "max": 100000000,
+      "work": true,
+      "description": "Length of the generated text. 5 million words ≈ 30 MB of text."
+    },
+    {
+      "key": "vocabulary",
+      "label": "Different words (vocabulary)",
+      "kind": "integer",
+      "default": "100000",
+      "min": 1,
+      "max": 10000000,
+      "description": "How many different words can occur. Larger = bigger hash map, more cache misses."
+    },
+    {
+      "key": "seed",
+      "label": "Random seed",
+      "kind": "integer",
+      "default": "42",
+      "min": 1,
+      "max": 4294967295,
+      "description": "Same seed = exactly the same text in every language."
+    },
+    {
+      "key": "strategy",
+      "label": "Strategy",
+      "kind": "choice",
+      "default": "builtin",
+      "defaultSelection": [ "builtin", "openaddressing" ],
+      "options": [ "builtin", "openaddressing" ],
+      "optionDescriptions": {
+        "builtin": "What a typical developer writes: split the text + the standard hash map with string keys",
+        "openaddressing": "The same hand-written hash table in every language, without creating a string per word"
+      },
+      "description": "builtin shows how each language performs with normal everyday code (including its allocations and garbage collection); openaddressing compares the languages on identical, allocation-free code."
+    }
+  ],
+  "quickParameters": { "words": "20000" },
+  "languageLimits": {
+    "python": { "words": { "max": 2000000, "reason": "Python is interpreted and much slower; counting 5 million words with the hand-written table takes minutes. Lower the number of words to 2,000,000 or less, or untick Python." } }
+  },
+  "implementations": {
+    "csharp": { "path": "csharp", "entry": "WordCount", "mainFile": "Program.cs", "symbols": { "builtin": "CountBuiltin", "openaddressing": "CountOpenAddressing" } },
+    "rust": { "path": "rust", "entry": "word_count", "mainFile": "src/main.rs", "symbols": { "builtin": "count_builtin", "openaddressing": "count_open_addressing" } },
+    "java": { "path": "java", "entry": "WordCount", "mainFile": "WordCount.java", "symbols": { "builtin": "countBuiltin", "openaddressing": "countOpenAddressing" } },
+    "go": { "path": "go", "entry": "word_count", "mainFile": "main.go", "symbols": { "builtin": "countBuiltin", "openaddressing": "countOpenAddressing" } },
+    "c": { "path": "c", "entry": "word_count", "mainFile": "word_count.c", "symbols": { "builtin": "countBuiltin", "openaddressing": "countOpenAddressing" } },
+    "cpp": { "path": "cpp", "entry": "word_count", "mainFile": "word_count.cpp", "symbols": { "builtin": "countBuiltin", "openaddressing": "countOpenAddressing" } },
+    "node": { "path": "node", "entry": "word_count", "mainFile": "word_count.js", "symbols": { "builtin": "countBuiltin", "openaddressing": "countOpenAddressing" } },
+    "python": { "path": "python", "entry": "word_count", "mainFile": "word_count.py", "symbols": { "builtin": "countBuiltin", "openaddressing": "countOpenAddressing" } }
+  }
+}
