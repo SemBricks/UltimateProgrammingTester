@@ -1,5 +1,6 @@
 //! Count loop benchmark — Rust implementation.
 //! Keep compatible with edition 2021 / Rust 1.66+ so every selectable toolchain can build it.
+#![cfg_attr(upt_no_alloc_tracking, allow(dead_code, unused_imports))]
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
@@ -19,6 +20,8 @@ fn track_alloc(size: usize) {
     TOTAL_ALLOCATED.fetch_add(size as u64, Ordering::Relaxed);
 }
 
+// Track allocations = off (--cfg upt_no_alloc_tracking): no counting allocator at all.
+#[cfg(not(upt_no_alloc_tracking))]
 unsafe impl GlobalAlloc for CountingAllocator {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         let ptr = System.alloc(layout);
@@ -54,6 +57,7 @@ unsafe impl GlobalAlloc for CountingAllocator {
     }
 }
 
+#[cfg(not(upt_no_alloc_tracking))]
 #[global_allocator]
 static GLOBAL: CountingAllocator = CountingAllocator;
 
@@ -305,6 +309,21 @@ fn json_escape(s: &str) -> String {
     out
 }
 
+/// Memory fields of RESULT; omitted when allocation tracking is compiled out (Track allocations = off).
+fn memory_fields(heap_before: i64, heap_after: i64, allocated: u64) -> String {
+    if cfg!(upt_no_alloc_tracking) {
+        String::new()
+    } else {
+        format!(
+            ",\"heapBeforeBytes\":{},\"heapAfterBytes\":{},\"leakedBytes\":{},\"allocatedBytes\":{}",
+            heap_before,
+            heap_after,
+            heap_after - heap_before,
+            allocated
+        )
+    }
+}
+
 fn main() {
     let o = match parse_args() {
         Ok(o) => o,
@@ -334,7 +353,7 @@ fn main() {
     let operations = o.x * o.y;
 
     println!(
-        "RESULT {{\"protocol\":1,\"language\":\"rust\",\"runtime\":\"{}\",\"threads\":{},\"operations\":{},\"checksum\":{},\"valid\":{},\"elapsedNs\":{},\"cpuTimeNs\":{},\"peakMemoryBytes\":{},\"heapBeforeBytes\":{},\"heapAfterBytes\":{},\"leakedBytes\":{},\"allocatedBytes\":{}}}",
+        "RESULT {{\"protocol\":1,\"language\":\"rust\",\"runtime\":\"{}\",\"threads\":{},\"operations\":{},\"checksum\":{},\"valid\":{},\"elapsedNs\":{},\"cpuTimeNs\":{},\"peakMemoryBytes\":{}{}}}",
         json_escape(env!("PUT_RUSTC_VERSION")),
         o.threads,
         operations,
@@ -343,9 +362,6 @@ fn main() {
         elapsed.as_nanos(),
         cpu_after.saturating_sub(cpu_before),
         peak_memory_bytes(),
-        heap_before,
-        heap_after,
-        heap_after - heap_before,
-        allocated_after - allocated_before
+        memory_fields(heap_before, heap_after, allocated_after - allocated_before)
     );
 }

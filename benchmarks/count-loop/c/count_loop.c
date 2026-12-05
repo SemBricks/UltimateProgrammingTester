@@ -39,6 +39,7 @@
 // this program makes goes through these wrappers. "Leaked" therefore means: memory this program
 // allocated and did not free again.
 // ---------------------------------------------------------------------------
+#ifndef UPT_NO_ALLOC_TRACKING
 
 static atomic_llong g_live_bytes;
 static atomic_ullong g_total_allocated;
@@ -70,6 +71,14 @@ static void tracked_free(void *ptr)
     atomic_fetch_sub_explicit(&g_live_bytes, (long long)size, memory_order_relaxed);
     free(raw);
 }
+#else
+// Track allocations = off: plain malloc/free, no counters (the RESULT omits the memory fields).
+static atomic_llong g_live_bytes;
+static atomic_ullong g_total_allocated;
+#define tracked_malloc(size) malloc(size)
+#define tracked_calloc(count, size) calloc((count), (size))
+#define tracked_free(ptr) free(ptr)
+#endif
 
 // ---------------------------------------------------------------------------
 // Workload
@@ -336,6 +345,22 @@ static int fail(const char *message)
     return 2;
 }
 
+// Memory fields of RESULT; omitted when allocation tracking is compiled out (Track allocations = off).
+static const char *upt_memory_json(long long heap_before, long long heap_after, unsigned long long allocated)
+{
+#ifdef UPT_NO_ALLOC_TRACKING
+    (void)heap_before;
+    (void)heap_after;
+    (void)allocated;
+    return "";
+#else
+    static char buffer[192];
+    snprintf(buffer, sizeof buffer, ",\"heapBeforeBytes\":%lld,\"heapAfterBytes\":%lld,\"leakedBytes\":%lld,\"allocatedBytes\":%llu",
+             heap_before, heap_after, heap_after - heap_before, allocated);
+    return buffer;
+#endif
+}
+
 int main(int argc, char **argv)
 {
     uint64_t threads = 1, x = 1000000, y = 1000000;
@@ -430,10 +455,10 @@ int main(int argc, char **argv)
     json_escape(COMPILER_ID, runtime, sizeof runtime);
     printf("RESULT {\"protocol\":1,\"language\":\"c\",\"runtime\":\"%s\",\"threads\":%" PRIu64 ",\"operations\":%" PRIu64
            ",\"checksum\":%" PRIu64 ",\"valid\":%s,\"elapsedNs\":%" PRIu64 ",\"cpuTimeNs\":%" PRIu64 ",\"peakMemoryBytes\":%" PRIu64
-           ",\"heapBeforeBytes\":%lld,\"heapAfterBytes\":%lld,\"leakedBytes\":%lld,\"allocatedBytes\":%llu}\n",
+           "%s}\n",
            runtime, threads, operations, checksum, checksum == operations ? "true" : "false", elapsed,
            cpu_after > cpu_before ? cpu_after - cpu_before : 0, peak_memory_bytes(),
-           heap_before, heap_after, heap_after - heap_before, allocated_after - allocated_before);
+           upt_memory_json(heap_before, heap_after, allocated_after - allocated_before));
     fflush(stdout);
     return 0;
 }
