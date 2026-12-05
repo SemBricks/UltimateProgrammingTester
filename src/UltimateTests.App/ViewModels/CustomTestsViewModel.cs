@@ -459,6 +459,14 @@ public sealed partial class CustomTestsViewModel : ViewModelBase
                 continue;
             }
 
+            // Drop the long work-folder path in front of the file name: "C:/.../src/user.rs:22:6: ..." becomes "user.rs:22:6: ...".
+            var start = line.IndexOf(fileName, StringComparison.OrdinalIgnoreCase);
+            var pathStart = start > 0 ? line.LastIndexOfAny([' ', '>', '\t', '"', '\''], start - 1) : -1;
+            if (start > 0 && line[(pathStart + 1)..start].IndexOfAny(['\\', '/']) >= 0)
+            {
+                line = line[..(pathStart + 1)] + line[start..];
+            }
+
             var match = LineNumberRegex().Match(line[line.IndexOf(fileName, StringComparison.OrdinalIgnoreCase)..]);
             var number = match.Success ? int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture) : 0;
             if (errors.All(e => e.Text != line))
