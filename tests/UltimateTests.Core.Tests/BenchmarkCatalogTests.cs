@@ -6,7 +6,7 @@ namespace UltimateTests.Core.Tests;
 /// <summary>Guards every shipped benchmark: each declared language has its source, strategy markers and symbols.</summary>
 public sealed class BenchmarkCatalogTests
 {
-    private static readonly string[] Languages = ["csharp", "rust", "java", "go", "c", "cpp", "node"];
+    private static readonly string[] Languages = ["csharp", "rust", "java", "go", "c", "cpp", "node", "python"];
 
     public static TheoryData<string> BenchmarkIds()
     {

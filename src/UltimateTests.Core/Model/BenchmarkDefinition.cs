@@ -114,8 +114,10 @@ public sealed class BenchmarkDefinition
     public string? ReadStrategySource(string languageId, string strategy)
     {
         var lines = ReadMainSource(languageId).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
-        var start = Array.FindIndex(lines, l => l.Trim() == $"// <strategy:{strategy}>");
-        var end = Array.FindIndex(lines, l => l.Trim() == $"// </strategy:{strategy}>");
+        // Markers are comments: "// <strategy:x>" (C-family, Go, Rust, JS) or "# <strategy:x>" (Python).
+        static bool IsMarker(string line, string tag) => line.Trim() is var t && (t == "// " + tag || t == "# " + tag);
+        var start = Array.FindIndex(lines, l => IsMarker(l, $"<strategy:{strategy}>"));
+        var end = Array.FindIndex(lines, l => IsMarker(l, $"</strategy:{strategy}>"));
         if (start < 0 || end <= start)
         {
             return null;

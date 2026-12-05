@@ -100,6 +100,15 @@
         "opaque": "countOpaque",
         "plain": "countPlain"
       }
+    },
+    "python": {
+      "path": "python",
+      "entry": "count_loop",
+      "mainFile": "count_loop.py",
+      "symbols": {
+        "opaque": "countOpaque",
+        "plain": "countPlain"
+      }
     }
   },
   "strategyParameter": "mode",

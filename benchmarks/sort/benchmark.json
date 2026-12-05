@@ -139,6 +139,18 @@
         "radixsort": "radixSort",
         "bubblesort": "bubbleSort"
       }
+    },
+    "python": {
+      "path": "python",
+      "entry": "sort_bench",
+      "mainFile": "sort_bench.py",
+      "symbols": {
+        "builtin": "sortBuiltin",
+        "quicksort": "quickSort",
+        "mergesort": "mergeSort",
+        "radixsort": "radixSort",
+        "bubblesort": "bubbleSort"
+      }
     }
   },
   "strategyLimits": {
