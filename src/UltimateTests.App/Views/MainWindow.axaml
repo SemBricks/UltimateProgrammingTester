@@ -6,7 +6,8 @@
         x:DataType="vm:MainViewModel"
         Title="Ultimate Programming Tester"
         Width="1440" Height="920" MinWidth="1040" MinHeight="660"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        Icon="/Assets/logo.png">
   <DockPanel>
     <!-- Status bar -->
     <Border DockPanel.Dock="Bottom" Padding="12,5"
@@ -20,6 +21,7 @@
       </Grid>
     </Border>
 
+    <Panel>
     <TabControl Margin="4,0,4,0" SelectedIndex="{Binding SelectedTabIndex}">
       <TabItem Header="Run">
         <views:RunView />
@@ -67,5 +69,27 @@
         <views:RuntimesView />
       </TabItem>
     </TabControl>
+
+    <!-- Brand: top-right, next to the tab headers -->
+    <Button HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,10,18,0" Padding="8,4"
+            Background="Transparent" BorderThickness="0" Cursor="Hand" Click="OnBrandClick"
+            ToolTip.Tip="Visit www.sembricks.com">
+      <StackPanel Orientation="Horizontal" Spacing="10">
+        <Border Width="34" Height="34" CornerRadius="8" Background="#0A0E27" VerticalAlignment="Center">
+          <Viewbox Width="34" Height="34">
+            <Path Width="64" Height="64" Stroke="#60A5FA" StrokeThickness="5.5"
+                  StrokeLineCap="Round" StrokeJoin="Round"
+                  Data="M22,20 L10,32 L22,44 M42,20 L54,32 L42,44 M36,16 L28,48" />
+          </Viewbox>
+        </Border>
+        <StackPanel VerticalAlignment="Center" Spacing="0">
+          <TextBlock FontSize="18" FontWeight="SemiBold">
+            <Run Text="Sem" /><Run Text="Bricks" Foreground="#60A5FA" />
+          </TextBlock>
+          <TextBlock Text="www.sembricks.com" FontSize="11" Opacity="0.7" TextDecorations="Underline" />
+        </StackPanel>
+      </StackPanel>
+    </Button>
+    </Panel>
   </DockPanel>
 </Window>

@@ -9,6 +9,21 @@ public sealed partial class MainWindow : Window
 {
     public MainWindow() => InitializeComponent();
 
+    /// <summary>The only URL the app ever opens in the browser; fixed, never taken from data.</summary>
+    private static readonly Uri Website = new("https://www.sembricks.com");
+
+    private async void OnBrandClick(object? sender, RoutedEventArgs e)
+    {
+        try
+        {
+            await Launcher.LaunchUriAsync(Website);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            // No browser available — nothing else to do.
+        }
+    }
+
     private async void OnExportCsvClick(object? sender, RoutedEventArgs e)
     {
         if (DataContext is not MainViewModel viewModel)

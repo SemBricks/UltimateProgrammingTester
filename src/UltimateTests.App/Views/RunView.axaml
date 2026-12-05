@@ -68,16 +68,20 @@
 
     <!-- ============ 4. Languages, run bar, live results ============ -->
     <Grid Grid.Column="1" Grid.Row="0" Margin="4,4,10,6" RowDefinitions="Auto,Auto,*,Auto,Auto">
-      <DockPanel Grid.Row="0">
-        <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Toolchains}" VerticalAlignment="Center">
+      <TextBlock Grid.Row="0" Classes="h2" Text="4 · Languages, versions &amp; settings" Margin="0,4,0,4" />
+      <StackPanel Grid.Row="1" Spacing="6" Margin="0,0,0,8">
+        <TextBlock Classes="hint"
+                   Text="Tick every card you want in this test cycle. Change the version or a setting directly in a card; use Duplicate to compare two variants of the same language. Add another card:" />
+        <ItemsControl ItemsSource="{Binding Toolchains}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
-              <StackPanel Orientation="Horizontal" Spacing="6" />
+              <WrapPanel />
             </ItemsPanelTemplate>
           </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
             <DataTemplate x:DataType="vm:ToolchainViewModel">
-              <Button Command="{Binding AddConfigurationCommand}" ToolTip.Tip="Add another configuration for this language">
+              <Button Command="{Binding AddConfigurationCommand}" Margin="0,0,6,6"
+                      ToolTip.Tip="Add another configuration for this language">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                   <Ellipse Width="10" Height="10" Fill="{Binding Color}" />
                   <TextBlock Text="{Binding AddLabel}" />
@@ -86,10 +90,7 @@
             </DataTemplate>
           </ItemsControl.ItemTemplate>
         </ItemsControl>
-        <TextBlock Classes="h2" Text="4 · Languages, versions &amp; settings" Margin="0,4,0,4" VerticalAlignment="Center" />
-      </DockPanel>
-      <TextBlock Grid.Row="1" Classes="hint" Margin="0,0,0,6"
-                 Text="Tick every card you want in this test cycle. Change the version or a setting directly in a card; use Duplicate to compare two variants of the same language." />
+      </StackPanel>
 
       <ScrollViewer Grid.Row="2">
         <ItemsControl ItemsSource="{Binding Configurations}">
