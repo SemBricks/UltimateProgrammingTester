@@ -25,6 +25,25 @@ public sealed class App : Application
             var registry = ToolchainRegistry.CreateDefault(paths, _downloader);
             var viewModel = new MainViewModel(paths, registry);
 
+            // Never lose an unexpected error silently: write it to the log file.
+            AppDomain.CurrentDomain.UnhandledException += (_, e) =>
+            {
+                if (e.ExceptionObject is Exception ex)
+                {
+                    viewModel.LogError("app", ex);
+                }
+            };
+            TaskScheduler.UnobservedTaskException += (_, e) =>
+            {
+                viewModel.LogError("background task", e.Exception);
+                e.SetObserved();
+            };
+            Avalonia.Threading.Dispatcher.UIThread.UnhandledException += (_, e) =>
+            {
+                viewModel.LogError("UI", e.Exception);
+                e.Handled = true;
+            };
+
             desktop.MainWindow = new MainWindow { DataContext = viewModel };
             desktop.ShutdownRequested += (_, _) => viewModel.Shutdown();
             desktop.Exit += (_, _) => _downloader?.Dispose();

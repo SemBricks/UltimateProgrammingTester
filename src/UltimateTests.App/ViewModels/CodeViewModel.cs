@@ -54,6 +54,8 @@ public sealed class CodeViewModel : ViewModelBase
 
 public sealed class CodePaneViewModel : ViewModelBase
 {
+    private static readonly TimeSpan CompileTimeout = TimeSpan.FromMinutes(3);
+
     private readonly CodeViewModel _owner;
     private readonly Func<IReadOnlyList<RunResult>> _results;
     private readonly Action<string> _log;
@@ -292,14 +294,26 @@ public sealed class CodePaneViewModel : ViewModelBase
         var version = configuration.Model.Version;
         var settings = new Dictionary<string, string>(configuration.Model.Settings);
         IsBusy = true;
-        _cts = new CancellationTokenSource();
+        _cts = new CancellationTokenSource(CompileTimeout);
         var token = _cts.Token;
         CompiledText = string.Empty;
-        CompiledNote = "Compiling… (the first time can take a while)";
+        var started = DateTime.Now;
+        var step = "Compiling… (the first time can take a while)";
+        CompiledNote = step;
+        _log($"--- Show compiled code: {benchmark.Name} · {configuration.Name} · {strategy} ---");
+
+        // Show elapsed time so "slow" is never mistaken for "stuck".
+        var ticker = new Avalonia.Threading.DispatcherTimer(TimeSpan.FromSeconds(1), Avalonia.Threading.DispatcherPriority.Background,
+            (_, _) => CompiledNote = $"{step}  ({(DateTime.Now - started).TotalSeconds:0} s)");
+        ticker.Start();
         var progress = new CallbackProgress<string>(m =>
         {
             _log(m);
-            Avalonia.Threading.Dispatcher.UIThread.Post(() => CompiledNote = m.Length > 160 ? m[..160] + "…" : m);
+            Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                step = m.Length > 160 ? m[..160] + "…" : m;
+                CompiledNote = $"{step}  ({(DateTime.Now - started).TotalSeconds:0} s)";
+            });
         });
 
         try
@@ -322,14 +336,20 @@ public sealed class CodePaneViewModel : ViewModelBase
         }
         catch (OperationCanceledException)
         {
-            CompiledNote = "Cancelled.";
+            CompiledNote = DateTime.Now - started >= CompileTimeout
+                ? $"Stopped after {CompileTimeout.TotalMinutes:0} minutes without a result. The log (Run tab, also saved in the data folder's logs) shows the last step."
+                : "Cancelled.";
+            _log(CompiledNote);
         }
         catch (Exception ex)
         {
             CompiledNote = "Could not produce compiled code: " + ex.Message;
+            _log(CompiledNote);
         }
         finally
         {
+            ticker.Stop();
+            _log($"--- Show compiled code finished after {(DateTime.Now - started).TotalSeconds:0.0} s ---");
             _cts.Dispose();
             _cts = null;
             IsBusy = false;

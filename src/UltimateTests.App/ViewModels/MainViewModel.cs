@@ -32,6 +32,7 @@ public sealed class MainViewModel : ViewModelBase
     private readonly StringBuilder _log = new();
     private readonly DispatcherTimer _logTimer;
     private bool _logDirty;
+    private readonly List<string> _pendingLogLines = [];
     private CancellationTokenSource? _runCts;
     private Guid? _lastCycleId;
 
@@ -321,6 +322,7 @@ public sealed class MainViewModel : ViewModelBase
         Results.ReplaceAll(_allResults.OrderByDescending(r => r.StartedAt).Select(r => new ResultRowViewModel(r)));
         Reports.Reload(_allResults);
 
+        AppendLog($"=== App started (version {typeof(MainViewModel).Assembly.GetName().Version}) ===");
         AppendLog($"Data folder: {_paths.DataRoot}");
         AppendLog($"Machine: {Machine}");
         if (Benchmarks.Count == 0)
@@ -338,6 +340,8 @@ public sealed class MainViewModel : ViewModelBase
     public void Shutdown()
     {
         _logTimer.Stop();
+        AppendLog("=== App closing ===");
+        WriteLogFile();
         CustomTests.SaveIfDirty();
         _runCts?.Cancel();
         foreach (var toolchain in Toolchains)
@@ -760,7 +764,9 @@ public sealed class MainViewModel : ViewModelBase
     {
         lock (_log)
         {
-            _log.Append(DateTime.Now.ToString("HH:mm:ss ", CultureInfo.InvariantCulture)).AppendLine(message);
+            var line = DateTime.Now.ToString("HH:mm:ss ", CultureInfo.InvariantCulture) + message;
+            _log.AppendLine(line);
+            _pendingLogLines.Add(line);
             if (_log.Length > MaxLogChars)
             {
                 _log.Remove(0, _log.Length - (MaxLogChars * 3 / 4));
@@ -768,6 +774,42 @@ public sealed class MainViewModel : ViewModelBase
 
             _logDirty = true;
         }
+    }
+
+    /// <summary>Folder with one log file per day, so problems can be diagnosed after the fact.</summary>
+    public string LogFolder => Path.Combine(_paths.DataRoot, "logs");
+
+    /// <summary>Writes buffered log lines to logs/app-YYYY-MM-DD.log (never throws).</summary>
+    public void WriteLogFile()
+    {
+        string[] lines;
+        lock (_log)
+        {
+            if (_pendingLogLines.Count == 0)
+            {
+                return;
+            }
+
+            lines = [.. _pendingLogLines];
+            _pendingLogLines.Clear();
+        }
+
+        try
+        {
+            Directory.CreateDirectory(LogFolder);
+            File.AppendAllLines(Path.Combine(LogFolder, $"app-{DateTime.Now:yyyy-MM-dd}.log"), lines);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Logging must never break the app.
+        }
+    }
+
+    /// <summary>Records an unexpected error (also used by the global exception handlers).</summary>
+    public void LogError(string where, Exception ex)
+    {
+        AppendLog($"ERROR in {where}: {ex}");
+        WriteLogFile();
     }
 
     private void FlushLog()
@@ -778,6 +820,8 @@ public sealed class MainViewModel : ViewModelBase
             dirty = _logDirty;
             _logDirty = false;
         }
+
+        WriteLogFile();
 
         if (dirty)
         {
