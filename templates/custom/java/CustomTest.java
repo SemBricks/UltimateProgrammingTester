@@ -68,9 +68,11 @@ public final class CustomTest {
 
         long[] workerAllocated = new long[threads];
         long cpuBefore = cpuTimeNs();
+        long[] gcBefore = gcTotals();
         long start = System.nanoTime();
         long checksum = execute(n, threads, workerAllocated);
         long elapsedNs = System.nanoTime() - start;
+        long[] gcAfter = gcTotals();
         long cpuAfter = cpuTimeNs();
 
         System.out.println("PROGRESS 1 1");
@@ -100,6 +102,8 @@ public final class CustomTest {
         if (cpuBefore >= 0 && cpuAfter >= 0) {
             json.append(",\"cpuTimeNs\":").append(cpuAfter - cpuBefore);
         }
+        json.append(",\"gcCount\":").append(gcAfter[0] - gcBefore[0]);
+        json.append(",\"gcPauseNs\":").append(gcAfter[1] - gcBefore[1]);
         long peak = peakMemoryBytes();
         if (peak > 0) {
             json.append(",\"peakMemoryBytes\":").append(peak);
@@ -211,6 +215,31 @@ public final class CustomTest {
 
     private static long allocatedBytes(com.sun.management.ThreadMXBean bean, Thread thread) {
         return bean == null ? -1 : bean.getThreadAllocatedBytes(thread.getId());
+    }
+
+    /**
+     * Garbage-collector totals {collections, pauseNs} (see benchmarks/README.md). Beans named "... Pauses" (ZGC,
+     * Shenandoah) carry the stop-the-world time, the matching "... Cycles" beans the number of collections;
+     * concurrent-only beans (e.g. "G1 Concurrent GC") are skipped because they are not pauses.
+     */
+    static long[] gcTotals() {
+        long count = 0;
+        long pauseMs = 0;
+        long cyclePauseMs = 0;
+        boolean hasPauseBeans = false;
+        for (java.lang.management.GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) {
+            String name = gc.getName();
+            long c = gc.getCollectionCount();
+            long t = gc.getCollectionTime();
+            if (name.contains("Pauses")) {
+                hasPauseBeans = true;
+                pauseMs += Math.max(0, t);
+            } else if (!name.contains("Concurrent")) {
+                count += Math.max(0, c);
+                cyclePauseMs += Math.max(0, t);
+            }
+        }
+        return new long[] {count, (hasPauseBeans ? pauseMs : cyclePauseMs) * 1_000_000L};
     }
 
     private static long cpuTimeNs() {

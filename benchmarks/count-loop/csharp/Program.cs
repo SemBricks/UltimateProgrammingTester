@@ -40,9 +40,11 @@ internal static class Program
         long allocatedBefore = GC.GetTotalAllocatedBytes(true);
 
         TimeSpan cpuBefore = CpuTime();
+        GcSnapshot gcBefore = GcSnapshot.Take();
         var stopwatch = Stopwatch.StartNew();
         ulong checksum = Execute(options.Threads, options.X, options.Y, options.Opaque, reportProgress: true);
         stopwatch.Stop();
+        GcSnapshot gcAfter = GcSnapshot.Take();
         TimeSpan cpuAfter = CpuTime();
 
         long allocatedAfter = GC.GetTotalAllocatedBytes(true);
@@ -70,6 +72,7 @@ internal static class Program
             json.WriteBoolean("valid", checksum == operations);
             json.WriteNumber("elapsedNs", elapsedNs);
             json.WriteNumber("cpuTimeNs", (cpuAfter - cpuBefore).Ticks * 100);
+            GcSnapshot.Write(json, gcBefore, gcAfter);
             json.WriteNumber("peakMemoryBytes", peakMemory);
             json.WriteNumber("heapBeforeBytes", heapBefore);
             json.WriteNumber("heapAfterBytes", heapAfter);
@@ -80,6 +83,36 @@ internal static class Program
 
         Console.WriteLine("RESULT " + Encoding.UTF8.GetString(buffer.ToArray()));
         return 0;
+    }
+
+    // Garbage-collector activity during the measured section (see benchmarks/README.md).
+    private readonly struct GcSnapshot
+    {
+        private GcSnapshot(int count, long pauseTicks)
+        {
+            Count = count;
+            PauseTicks = pauseTicks;
+        }
+
+        private int Count { get; }
+        private long PauseTicks { get; }
+
+        // Every collection includes generation 0, so its count is the total number of GCs.
+        public static GcSnapshot Take() =>
+#if NET7_0_OR_GREATER
+            new(GC.CollectionCount(0), GC.GetTotalPauseDuration().Ticks);
+#else
+            new(GC.CollectionCount(0), -1);
+#endif
+
+        public static void Write(Utf8JsonWriter json, GcSnapshot before, GcSnapshot after)
+        {
+            json.WriteNumber("gcCount", after.Count - before.Count);
+            if (before.PauseTicks >= 0)
+            {
+                json.WriteNumber("gcPauseNs", (after.PauseTicks - before.PauseTicks) * 100);
+            }
+        }
     }
 
     private static TimeSpan CpuTime()

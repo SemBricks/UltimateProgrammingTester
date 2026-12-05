@@ -77,6 +77,8 @@ public final class SortBench {
         if (cpuBefore >= 0 && cpuAfter >= 0) {
             json.append(",\"cpuTimeNs\":").append(cpuAfter - cpuBefore);
         }
+        json.append(",\"gcCount\":").append(m[5]);
+        json.append(",\"gcPauseNs\":").append(m[6]);
         long peak = peakMemoryBytes();
         if (peak > 0) {
             json.append(",\"peakMemoryBytes\":").append(peak);
@@ -98,20 +100,23 @@ public final class SortBench {
         sortAll(w, wb, o.threads, o.algorithm, false);
     }
 
-    /** Generates, sorts (timed) and verifies. Returns {valid, checksum, elapsedNs, cpuBefore, cpuAfter}. */
+    /** Generates, sorts (timed) and verifies. Returns {valid, checksum, elapsedNs, cpuBefore, cpuAfter, gcCount, gcPauseNs}. */
     static long[] measure(Options o) {
         int[] data = generate(o.n, o.seed);
         int sumBefore = sum32(data);
         int[] buffer = o.threads > 1 ? new int[o.n] : null;
 
         long cpuBefore = cpuTimeNs();
+        long[] gcBefore = gcTotals();
         long start = System.nanoTime();
         int[] sorted = sortAll(data, buffer, o.threads, o.algorithm, true);
         long elapsedNs = System.nanoTime() - start;
+        long[] gcAfter = gcTotals();
         long cpuAfter = cpuTimeNs();
 
         boolean valid = isSorted(sorted) && sum32(sorted) == sumBefore;
-        return new long[] {valid ? 1 : 0, sorted[o.n / 2], elapsedNs, cpuBefore, cpuAfter};
+        return new long[] {valid ? 1 : 0, sorted[o.n / 2], elapsedNs, cpuBefore, cpuAfter,
+            gcAfter[0] - gcBefore[0], gcAfter[1] - gcBefore[1]};
     }
 
     // xorshift32; values are 31-bit non-negative integers (identical in every language).
@@ -477,6 +482,31 @@ public final class SortBench {
 
     private static long allocatedBytes(com.sun.management.ThreadMXBean bean, Thread thread) {
         return bean == null ? -1 : bean.getThreadAllocatedBytes(thread.getId());
+    }
+
+    /**
+     * Garbage-collector totals {collections, pauseNs} (see benchmarks/README.md). Beans named "... Pauses" (ZGC,
+     * Shenandoah) carry the stop-the-world time, the matching "... Cycles" beans the number of collections;
+     * concurrent-only beans (e.g. "G1 Concurrent GC") are skipped because they are not pauses.
+     */
+    static long[] gcTotals() {
+        long count = 0;
+        long pauseMs = 0;
+        long cyclePauseMs = 0;
+        boolean hasPauseBeans = false;
+        for (java.lang.management.GarbageCollectorMXBean gc : ManagementFactory.getGarbageCollectorMXBeans()) {
+            String name = gc.getName();
+            long c = gc.getCollectionCount();
+            long t = gc.getCollectionTime();
+            if (name.contains("Pauses")) {
+                hasPauseBeans = true;
+                pauseMs += Math.max(0, t);
+            } else if (!name.contains("Concurrent")) {
+                count += Math.max(0, c);
+                cyclePauseMs += Math.max(0, t);
+            }
+        }
+        return new long[] {count, (hasPauseBeans ? pauseMs : cyclePauseMs) * 1_000_000L};
     }
 
     private static long cpuTimeNs() {

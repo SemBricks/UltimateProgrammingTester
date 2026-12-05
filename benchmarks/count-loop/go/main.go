@@ -185,9 +185,11 @@ func main() {
 	allocatedBefore := stats.TotalAlloc
 
 	cpuBefore := cpuTimeNs()
+	gcCountBefore, gcPauseBefore := gcTotals()
 	start := nowNs()
 	checksum := execute(o, o.x, o.y, os.Stdout)
 	elapsed := nowNs() - start
+	gcCountAfter, gcPauseAfter := gcTotals()
 	cpuAfter := cpuTimeNs()
 
 	runtime.ReadMemStats(&stats)
@@ -205,8 +207,16 @@ func main() {
 	if p := peakMemoryBytes(); p > 0 {
 		peak = fmt.Sprintf(",\"peakMemoryBytes\":%d", p)
 	}
-	fmt.Printf("RESULT {\"protocol\":1,\"language\":\"go\",\"runtime\":%s,\"threads\":%d,\"operations\":%d,\"checksum\":%d,\"valid\":%t,\"elapsedNs\":%d,\"cpuTimeNs\":%d%s,\"heapBeforeBytes\":%d,\"heapAfterBytes\":%d,\"leakedBytes\":%d,\"allocatedBytes\":%d}\n",
+	fmt.Printf("RESULT {\"protocol\":1,\"language\":\"go\",\"runtime\":%s,\"threads\":%d,\"operations\":%d,\"checksum\":%d,\"valid\":%t,\"elapsedNs\":%d,\"cpuTimeNs\":%d,\"gcCount\":%d,\"gcPauseNs\":%d%s,\"heapBeforeBytes\":%d,\"heapAfterBytes\":%d,\"leakedBytes\":%d,\"allocatedBytes\":%d}\n",
 		strconv.Quote(runtime.Version()), o.threads, operations, checksum, checksum == operations,
-		elapsed, cpuAfter-cpuBefore, peak, heapBefore, heapAfter, heapAfter-heapBefore,
+		elapsed, cpuAfter-cpuBefore, gcCountAfter-gcCountBefore, gcPauseAfter-gcPauseBefore, peak, heapBefore, heapAfter, heapAfter-heapBefore,
 		allocatedAfter-allocatedBefore)
+}
+
+// gcTotals returns the number of completed garbage collections and their total stop-the-world
+// pause time in nanoseconds (see benchmarks/README.md).
+func gcTotals() (uint32, uint64) {
+	var s runtime.MemStats
+	runtime.ReadMemStats(&s)
+	return s.NumGC, s.PauseTotalNs
 }

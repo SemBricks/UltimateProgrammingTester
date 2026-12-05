@@ -8,6 +8,44 @@
 
 const { Worker, isMainThread, parentPort } = require('node:worker_threads');
 
+// Garbage-collector activity (see benchmarks/README.md). A PerformanceObserver only sees the
+// collections of its own isolate, so the main thread and every worker track their own and the
+// workers report theirs together with their result. GC entries are delivered asynchronously:
+// snapshot() waits one event-loop turn and drains pending entries so nothing is missed.
+const { PerformanceObserver } = require('node:perf_hooks');
+
+function createGcTracker() {
+  let count = 0;
+  let durationMs = 0;
+  const add = (entries) => {
+    for (const entry of entries) {
+      count++;
+      durationMs += entry.duration;
+    }
+  };
+  const observer = new PerformanceObserver((list) => add(list.getEntries()));
+  observer.observe({ entryTypes: ['gc'] });
+  const current = () => ({ count, pauseNs: Math.round(durationMs * 1e6) });
+  return {
+    current,
+    async snapshot() {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (typeof observer.takeRecords === 'function') add(observer.takeRecords());
+      return current();
+    },
+  };
+}
+
+const gcTracker = createGcTracker();
+// GC activity reported by workers for the measured section (reset right before the timer).
+const workerGc = { count: 0, pauseNs: 0 };
+function addWorkerGc(message) {
+  if (message && typeof message.gcCount === 'number') {
+    workerGc.count += message.gcCount;
+    workerGc.pauseNs += message.gcPauseNs;
+  }
+}
+
 // <strategy:builtin>
 // The standard library sort: TypedArray.prototype.sort sorts numerically (V8's built-in sort).
 function sortBuiltin(a, lo, hi) {
@@ -267,8 +305,9 @@ class Pool {
       const worker = this.workers[index];
       const onError = (error) => reject(error);
       worker.once('error', onError);
-      worker.once('message', () => {
+      worker.once('message', (message) => {
         worker.off('error', onError);
+        addWorkerGc(message);
         resolve();
       });
       worker.postMessage(job);
@@ -373,11 +412,15 @@ async function main() {
   const sumBefore = sum32(data);
   let buffer = o.threads > 1 ? new Int32Array(new SharedArrayBuffer(o.n * 4)) : null;
 
+  const gcBefore = await gcTracker.snapshot();
+  workerGc.count = 0;
+  workerGc.pauseNs = 0;
   const cpuBefore = cpuTimeNs();
   const start = process.hrtime.bigint();
   let sorted = await sortAll(data, buffer, o.threads, o.algorithm, pool, true);
   const elapsedNs = process.hrtime.bigint() - start;
   const cpuAfter = cpuTimeNs();
+  const gcAfter = await gcTracker.snapshot();
 
   const valid = isSorted(sorted) && sum32(sorted) === sumBefore;
   const checksum = sorted[o.n >> 1];
@@ -400,6 +443,8 @@ async function main() {
       ',"valid":' + valid +
       ',"elapsedNs":' + elapsedNs +
       ',"cpuTimeNs":' + (cpuAfter - cpuBefore) +
+      ',"gcCount":' + (gcAfter.count - gcBefore.count + workerGc.count) +
+      ',"gcPauseNs":' + (gcAfter.pauseNs - gcBefore.pauseNs + workerGc.pauseNs) +
       ',"peakMemoryBytes":' + peakMemoryBytes +
       ',"heapBeforeBytes":' + heapBefore +
       ',"heapAfterBytes":' + heapAfter +
@@ -409,17 +454,22 @@ async function main() {
 
 // Entry point (at the end so every class and function above is initialised).
 if (!isMainThread) {
-  parentPort.on('message', (message) => {
+  parentPort.on('message', async (message) => {
     if (message.kind === 'gc') {
       if (typeof global.gc === 'function') {
         global.gc();
         global.gc();
       }
+      // Drain the entries of these forced collections so they never count towards a job.
+      await gcTracker.snapshot();
+      parentPort.postMessage({ done: true });
     } else {
+      const before = gcTracker.current();
       const arrays = message.buffers.map((b) => (b ? new Int32Array(b) : null));
       runJob(message, arrays);
+      const after = await gcTracker.snapshot();
+      parentPort.postMessage({ done: true, gcCount: after.count - before.count, gcPauseNs: after.pauseNs - before.pauseNs });
     }
-    parentPort.postMessage('done');
   });
 } else {
   main().catch((error) => {
