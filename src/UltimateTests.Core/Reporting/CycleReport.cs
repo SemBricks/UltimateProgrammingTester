@@ -380,9 +380,12 @@ public sealed class CycleReport
             if ((busiest.Median(Metrics.GcCount) ?? 0) > 0)
             {
                 var pause = busiest.Median(Metrics.GcPause) is { } ms ? $" pausing for {Metrics.FormatMs(ms)} in total" : string.Empty;
-                var share = busiest.Median(Metrics.GcPause) is { } p && busiest.Median(Metrics.Speed) is > 0
-                    ? $" ({p / busiest.Median(Metrics.Speed)!.Value:P0} of its run time)"
-                    : string.Empty;
+                // With several threads the pauses are summed over all threads/isolates, so a share of wall time would mislead.
+                var share = busiest.Threads > 1
+                    ? $" (summed over all {busiest.Threads} threads)"
+                    : busiest.Median(Metrics.GcPause) is { } p && busiest.Median(Metrics.Speed) is > 0
+                        ? $" ({Math.Min(1, p / busiest.Median(Metrics.Speed)!.Value):P0} of its run time)"
+                        : string.Empty;
                 memoryFindings.Add($"Garbage collector: {busiest.Label} collected {busiest.Median(Metrics.GcCount):N0} times{pause}{share}.");
             }
 
