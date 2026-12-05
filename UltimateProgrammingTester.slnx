@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UltimateTests.App/UltimateTests.App.csproj" />
+    <Project Path="src/UltimateTests.Cli/UltimateTests.Cli.csproj" />
+    <Project Path="src/UltimateTests.Core/UltimateTests.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UltimateTests.Core.Tests/UltimateTests.Core.Tests.csproj" />
+  </Folder>
+</Solution>

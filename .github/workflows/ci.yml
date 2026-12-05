@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Least privilege: the workflow only needs to read the repository.
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      # Actions are pinned to full commit SHAs (supply-chain safety).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - name: Build (fails on vulnerable packages)
+        run: dotnet build UltimateProgrammingTester.slnx -c Release
+      - name: Test
+        run: dotnet test --solution UltimateProgrammingTester.slnx -c Release --no-build
+      - name: List vulnerable packages
+        run: dotnet list UltimateProgrammingTester.slnx package --vulnerable --include-transitive
