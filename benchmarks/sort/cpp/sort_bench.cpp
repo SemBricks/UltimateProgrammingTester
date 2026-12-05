@@ -11,6 +11,7 @@
 #include <new>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -177,6 +178,127 @@ NOINLINE void quickSort(std::int32_t *a, std::ptrdiff_t lo, std::ptrdiff_t hi)
     }
 }
 // </strategy:quicksort>
+
+// <strategy:mergesort>
+// Bottom-up merge sort: insertion sort on blocks of 32, then merge passes of doubling width, ping-ponging
+// between the array and a scratch buffer allocated here (std::vector, counted by operator new). Sorts a[lo..hi).
+NOINLINE void mergeSort(std::int32_t *a, std::ptrdiff_t lo, std::ptrdiff_t hi)
+{
+    const std::ptrdiff_t len = hi - lo;
+    if (len < 2)
+    {
+        return;
+    }
+
+    std::int32_t *base = a + lo;
+    for (std::ptrdiff_t s = 0; s < len; s += 32)
+    {
+        const std::ptrdiff_t e = std::min<std::ptrdiff_t>(s + 32, len);
+        for (std::ptrdiff_t i = s + 1; i < e; i++)
+        {
+            const std::int32_t v = base[i];
+            std::ptrdiff_t k = i;
+            while (k > s && base[k - 1] > v)
+            {
+                base[k] = base[k - 1];
+                k--;
+            }
+
+            base[k] = v;
+        }
+    }
+
+    std::vector<std::int32_t> tmp(static_cast<std::size_t>(len));
+    std::int32_t *src = base;
+    std::int32_t *dst = tmp.data();
+    for (std::ptrdiff_t width = 32; width < len; width *= 2)
+    {
+        for (std::ptrdiff_t left = 0; left < len; left += 2 * width)
+        {
+            const std::ptrdiff_t mid = std::min<std::ptrdiff_t>(left + width, len);
+            const std::ptrdiff_t right = std::min<std::ptrdiff_t>(left + 2 * width, len);
+            std::ptrdiff_t i = left, j = mid, k = left;
+            while (i < mid && j < right)
+            {
+                dst[k++] = src[i] <= src[j] ? src[i++] : src[j++];
+            }
+
+            while (i < mid) dst[k++] = src[i++];
+            while (j < right) dst[k++] = src[j++];
+        }
+
+        std::swap(src, dst);
+    }
+
+    if (src == tmp.data())
+    {
+        std::copy(tmp.begin(), tmp.end(), base);
+    }
+}
+// </strategy:mergesort>
+
+// <strategy:radixsort>
+// LSD radix sort on non-negative 31-bit values: 4 counting passes over the bytes (shift 0, 8, 16, 24),
+// ping-ponging between the array and a scratch buffer allocated here. After 4 passes the result is back
+// in a[lo..hi). No comparisons at all.
+NOINLINE void radixSort(std::int32_t *a, std::ptrdiff_t lo, std::ptrdiff_t hi)
+{
+    const std::ptrdiff_t len = hi - lo;
+    std::vector<std::int32_t> tmp(static_cast<std::size_t>(len));
+    std::int32_t *src = a + lo;
+    std::int32_t *dst = tmp.data();
+    for (int shift = 0; shift < 32; shift += 8)
+    {
+        std::size_t count[256] = {};
+        for (std::ptrdiff_t i = 0; i < len; i++)
+        {
+            count[(src[i] >> shift) & 255]++;
+        }
+
+        std::size_t sum = 0;
+        for (std::size_t &c : count)
+        {
+            const std::size_t k = c;
+            c = sum;
+            sum += k;
+        }
+
+        for (std::ptrdiff_t i = 0; i < len; i++)
+        {
+            const std::int32_t v = src[i];
+            dst[count[(v >> shift) & 255]++] = v;
+        }
+
+        std::swap(src, dst);
+    }
+}
+// </strategy:radixsort>
+
+// <strategy:bubblesort>
+// Bubble sort with early exit: n² comparisons — only sensible for small N. Sorts a[lo..hi).
+NOINLINE void bubbleSort(std::int32_t *a, std::ptrdiff_t lo, std::ptrdiff_t hi)
+{
+    for (std::ptrdiff_t end = hi; end > lo + 1; end--)
+    {
+        bool swapped = false;
+        for (std::ptrdiff_t i = lo; i < end - 1; i++)
+        {
+            if (a[i] > a[i + 1])
+            {
+                const std::int32_t t = a[i];
+                a[i] = a[i + 1];
+                a[i + 1] = t;
+                swapped = true;
+            }
+        }
+
+        if (!swapped)
+        {
+            break;
+        }
+    }
+}
+// </strategy:bubblesort>
 }
 
 namespace
@@ -211,20 +333,29 @@ void progress(bool report, std::uint64_t done, std::uint64_t total)
     }
 }
 
-void sort_range(std::int32_t *a, std::ptrdiff_t lo, std::ptrdiff_t hi, bool quick)
+enum class Algo
 {
-    if (quick)
+    Builtin,
+    Quick,
+    Merge,
+    Radix,
+    Bubble,
+};
+
+void sort_range(std::int32_t *a, std::ptrdiff_t lo, std::ptrdiff_t hi, Algo algo)
+{
+    switch (algo)
     {
-        quickSort(a, lo, hi);
-    }
-    else
-    {
-        sortBuiltin(a, lo, hi);
+    case Algo::Quick: quickSort(a, lo, hi); break;
+    case Algo::Merge: mergeSort(a, lo, hi); break;
+    case Algo::Radix: radixSort(a, lo, hi); break;
+    case Algo::Bubble: bubbleSort(a, lo, hi); break;
+    default: sortBuiltin(a, lo, hi); break;
     }
 }
 
 // Chunks sorted in parallel, then pairwise merge rounds in parallel. Returns the array holding the result.
-std::int32_t *parallel_sort(std::int32_t *data, std::int32_t *buffer, std::ptrdiff_t n, std::uint64_t threads, bool quick, bool report)
+std::int32_t *parallel_sort(std::int32_t *data, std::int32_t *buffer, std::ptrdiff_t n, std::uint64_t threads, Algo algo, bool report)
 {
     std::uint64_t rounds = 0;
     for (std::uint64_t runs = threads; runs > 1; runs = (runs + 1) / 2)
@@ -244,7 +375,7 @@ std::int32_t *parallel_sort(std::int32_t *data, std::int32_t *buffer, std::ptrdi
 
     if (threads == 1)
     {
-        sort_range(data, 0, n, quick);
+        sort_range(data, 0, n, algo);
     }
     else
     {
@@ -252,7 +383,7 @@ std::int32_t *parallel_sort(std::int32_t *data, std::int32_t *buffer, std::ptrdi
         workers.reserve(threads);
         for (std::uint64_t t = 0; t < threads; t++)
         {
-            workers.emplace_back([=, &bounds] { sort_range(data, bounds[t], bounds[t + 1], quick); });
+            workers.emplace_back([=, &bounds] { sort_range(data, bounds[t], bounds[t + 1], algo); });
         }
 
         for (auto &w : workers)
@@ -414,7 +545,7 @@ struct Outcome
 };
 
 // One complete sort cycle: allocate, generate, sort (timed), verify, release.
-Outcome run_cycle(std::ptrdiff_t n, std::uint32_t seed, std::uint64_t threads, bool quick, bool report)
+Outcome run_cycle(std::ptrdiff_t n, std::uint32_t seed, std::uint64_t threads, Algo algo, bool report)
 {
     Outcome out;
     std::vector<std::int32_t> data(static_cast<std::size_t>(n));
@@ -433,7 +564,7 @@ Outcome run_cycle(std::ptrdiff_t n, std::uint32_t seed, std::uint64_t threads, b
 
     std::uint64_t cpu_before = cpu_time_ns();
     auto start = std::chrono::steady_clock::now();
-    std::int32_t *result = parallel_sort(data.data(), buffer.data(), n, threads, quick, report);
+    std::int32_t *result = parallel_sort(data.data(), buffer.data(), n, threads, algo, report);
     out.elapsed_ns = static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count());
     std::uint64_t cpu_after = cpu_time_ns();
     out.cpu_ns = cpu_after > cpu_before ? cpu_after - cpu_before : 0;
@@ -459,7 +590,7 @@ Outcome run_cycle(std::ptrdiff_t n, std::uint32_t seed, std::uint64_t threads, b
 int main(int argc, char **argv)
 {
     std::uint64_t threads = 1, n = 10000000, seed = 42;
-    bool quick = false;
+    Algo algo = Algo::Builtin;
 
     for (int i = 1; i < argc; i++)
     {
@@ -499,11 +630,23 @@ int main(int argc, char **argv)
             {
                 if (value == "builtin")
                 {
-                    quick = false;
+                    algo = Algo::Builtin;
                 }
                 else if (value == "quicksort")
                 {
-                    quick = true;
+                    algo = Algo::Quick;
+                }
+                else if (value == "mergesort")
+                {
+                    algo = Algo::Merge;
+                }
+                else if (value == "radixsort")
+                {
+                    algo = Algo::Radix;
+                }
+                else if (value == "bubblesort")
+                {
+                    algo = Algo::Bubble;
                 }
                 else
                 {
@@ -529,11 +672,11 @@ int main(int argc, char **argv)
     try
     {
         // Warm-up: a small sort with the same algorithm and thread count, before the baseline.
-        run_cycle(20000, static_cast<std::uint32_t>(seed), threads, quick, false);
+        run_cycle(20000, static_cast<std::uint32_t>(seed), threads, algo, false);
 
         heap_before = g_live_bytes.load();
         allocated_before = g_total_allocated.load();
-        result = run_cycle(static_cast<std::ptrdiff_t>(n), static_cast<std::uint32_t>(seed), threads, quick, true);
+        result = run_cycle(static_cast<std::ptrdiff_t>(n), static_cast<std::uint32_t>(seed), threads, algo, true);
         heap_after = g_live_bytes.load();
         allocated_after = g_total_allocated.load();
     }

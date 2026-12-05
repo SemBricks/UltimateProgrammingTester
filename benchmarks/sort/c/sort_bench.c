@@ -143,6 +143,166 @@ NOINLINE void quickSort(int32_t *a, ptrdiff_t lo, ptrdiff_t hi)
 }
 // </strategy:quicksort>
 
+// <strategy:mergesort>
+// Bottom-up merge sort: insertion sort on blocks of 32, then merge passes of doubling width, ping-ponging
+// between the array and a scratch buffer allocated here. Sorts a[lo..hi).
+NOINLINE void mergeSort(int32_t *a, ptrdiff_t lo, ptrdiff_t hi)
+{
+    ptrdiff_t len = hi - lo;
+    if (len < 2)
+    {
+        return;
+    }
+
+    int32_t *base = a + lo;
+    for (ptrdiff_t s = 0; s < len; s += 32)
+    {
+        ptrdiff_t e = s + 32 < len ? s + 32 : len;
+        for (ptrdiff_t i = s + 1; i < e; i++)
+        {
+            int32_t v = base[i];
+            ptrdiff_t k = i;
+            while (k > s && base[k - 1] > v)
+            {
+                base[k] = base[k - 1];
+                k--;
+            }
+
+            base[k] = v;
+        }
+    }
+
+    int32_t *tmp = tracked_malloc((size_t)len * sizeof(int32_t));
+    if (tmp == NULL)
+    {
+        fprintf(stderr, "ERROR out of memory\n");
+        exit(3);
+    }
+
+    int32_t *src = base, *dst = tmp;
+    for (ptrdiff_t width = 32; width < len; width *= 2)
+    {
+        for (ptrdiff_t left = 0; left < len; left += 2 * width)
+        {
+            ptrdiff_t mid = left + width < len ? left + width : len;
+            ptrdiff_t right = left + 2 * width < len ? left + 2 * width : len;
+            ptrdiff_t i = left, j = mid, k = left;
+            while (i < mid && j < right)
+            {
+                dst[k++] = src[i] <= src[j] ? src[i++] : src[j++];
+            }
+
+            while (i < mid) dst[k++] = src[i++];
+            while (j < right) dst[k++] = src[j++];
+        }
+
+        int32_t *t = src;
+        src = dst;
+        dst = t;
+    }
+
+    if (src == tmp)
+    {
+        memcpy(base, tmp, (size_t)len * sizeof(int32_t));
+    }
+
+    tracked_free(tmp);
+}
+// </strategy:mergesort>
+
+// <strategy:radixsort>
+// LSD radix sort on non-negative 31-bit values: 4 counting passes over the bytes (shift 0, 8, 16, 24),
+// ping-ponging between the array and a scratch buffer allocated here. After 4 passes the result is back
+// in a[lo..hi). No comparisons at all.
+NOINLINE void radixSort(int32_t *a, ptrdiff_t lo, ptrdiff_t hi)
+{
+    ptrdiff_t len = hi - lo;
+    int32_t *tmp = tracked_malloc((size_t)(len > 0 ? len : 1) * sizeof(int32_t));
+    if (tmp == NULL)
+    {
+        fprintf(stderr, "ERROR out of memory\n");
+        exit(3);
+    }
+
+    int32_t *src = a + lo, *dst = tmp;
+    for (int shift = 0; shift < 32; shift += 8)
+    {
+        size_t count[256] = {0};
+        for (ptrdiff_t i = 0; i < len; i++)
+        {
+            count[(src[i] >> shift) & 255]++;
+        }
+
+        size_t sum = 0;
+        for (int k = 0; k < 256; k++)
+        {
+            size_t c = count[k];
+            count[k] = sum;
+            sum += c;
+        }
+
+        for (ptrdiff_t i = 0; i < len; i++)
+        {
+            int32_t v = src[i];
+            dst[count[(v >> shift) & 255]++] = v;
+        }
+
+        int32_t *t = src;
+        src = dst;
+        dst = t;
+    }
+
+    tracked_free(tmp);
+}
+// </strategy:radixsort>
+
+// <strategy:bubblesort>
+// Bubble sort with early exit: n² comparisons — only sensible for small N. Sorts a[lo..hi).
+NOINLINE void bubbleSort(int32_t *a, ptrdiff_t lo, ptrdiff_t hi)
+{
+    for (ptrdiff_t end = hi; end > lo + 1; end--)
+    {
+        int swapped = 0;
+        for (ptrdiff_t i = lo; i < end - 1; i++)
+        {
+            if (a[i] > a[i + 1])
+            {
+                int32_t t = a[i];
+                a[i] = a[i + 1];
+                a[i + 1] = t;
+                swapped = 1;
+            }
+        }
+
+        if (!swapped)
+        {
+            break;
+        }
+    }
+}
+// </strategy:bubblesort>
+
+enum
+{
+    ALGO_BUILTIN,
+    ALGO_QUICK,
+    ALGO_MERGE,
+    ALGO_RADIX,
+    ALGO_BUBBLE
+};
+
+static void sort_range(int32_t *a, ptrdiff_t lo, ptrdiff_t hi, int algo)
+{
+    switch (algo)
+    {
+    case ALGO_QUICK: quickSort(a, lo, hi); break;
+    case ALGO_MERGE: mergeSort(a, lo, hi); break;
+    case ALGO_RADIX: radixSort(a, lo, hi); break;
+    case ALGO_BUBBLE: bubbleSort(a, lo, hi); break;
+    default: sortBuiltin(a, lo, hi); break;
+    }
+}
+
 // Standard two-pointer merge of src[lo..mid) and src[mid..hi) into dst[lo..hi); ties take the left run.
 static void merge(const int32_t *src, int32_t *dst, ptrdiff_t lo, ptrdiff_t mid, ptrdiff_t hi)
 {
@@ -165,20 +325,13 @@ typedef struct
     int32_t *src;
     int32_t *dst;
     ptrdiff_t lo, mid, hi;
-    int quick;
+    int algo;
 } task;
 
 static void *sort_task(void *arg)
 {
     task *t = arg;
-    if (t->quick)
-    {
-        quickSort(t->src, t->lo, t->hi);
-    }
-    else
-    {
-        sortBuiltin(t->src, t->lo, t->hi);
-    }
+    sort_range(t->src, t->lo, t->hi, t->algo);
 
     return NULL;
 }
@@ -236,7 +389,7 @@ static uint64_t merge_rounds(uint64_t threads)
 }
 
 // Sorts data[0..n). Returns the array that holds the result (data or buffer).
-static int32_t *parallel_sort(int32_t *data, int32_t *buffer, ptrdiff_t n, uint64_t threads, int quick, int report,
+static int32_t *parallel_sort(int32_t *data, int32_t *buffer, ptrdiff_t n, uint64_t threads, int algo, int report,
                               pthread_t *handles, task *tasks, ptrdiff_t *bounds)
 {
     uint64_t total = threads + merge_rounds(threads);
@@ -250,20 +403,13 @@ static int32_t *parallel_sort(int32_t *data, int32_t *buffer, ptrdiff_t n, uint6
 
     if (threads == 1)
     {
-        if (quick)
-        {
-            quickSort(data, 0, n);
-        }
-        else
-        {
-            sortBuiltin(data, 0, n);
-        }
+        sort_range(data, 0, n, algo);
     }
     else
     {
         for (uint64_t t = 0; t < threads; t++)
         {
-            tasks[t] = (task){data, NULL, bounds[t], 0, bounds[t + 1], quick};
+            tasks[t] = (task){data, NULL, bounds[t], 0, bounds[t + 1], algo};
         }
 
         run_all(handles, tasks, threads, sort_task);
@@ -279,7 +425,7 @@ static int32_t *parallel_sort(int32_t *data, int32_t *buffer, ptrdiff_t n, uint6
         uint64_t pairs = runs / 2;
         for (uint64_t p = 0; p < pairs; p++)
         {
-            tasks[p] = (task){src, dst, bounds[2 * p], bounds[2 * p + 1], bounds[2 * p + 2], quick};
+            tasks[p] = (task){src, dst, bounds[2 * p], bounds[2 * p + 1], bounds[2 * p + 2], algo};
         }
 
         run_all(handles, tasks, pairs, merge_task);
@@ -432,7 +578,7 @@ typedef struct
     int32_t median;
 } outcome;
 
-static int run_cycle(ptrdiff_t n, uint32_t seed, uint64_t threads, int quick, int report, outcome *out)
+static int run_cycle(ptrdiff_t n, uint32_t seed, uint64_t threads, int algo, int report, outcome *out)
 {
     int32_t *data = tracked_malloc((size_t)n * sizeof(int32_t));
     int32_t *buffer = threads > 1 ? tracked_malloc((size_t)n * sizeof(int32_t)) : NULL;
@@ -454,7 +600,7 @@ static int run_cycle(ptrdiff_t n, uint32_t seed, uint64_t threads, int quick, in
 
     uint64_t cpu_before = cpu_time_ns();
     uint64_t start = now_ns();
-    int32_t *result = parallel_sort(data, buffer, n, threads, quick, report, handles, tasks, bounds);
+    int32_t *result = parallel_sort(data, buffer, n, threads, algo, report, handles, tasks, bounds);
     out->elapsed_ns = now_ns() - start;
     uint64_t cpu_after = cpu_time_ns();
     out->cpu_ns = cpu_after > cpu_before ? cpu_after - cpu_before : 0;
@@ -509,7 +655,7 @@ static int fail(const char *message)
 int main(int argc, char **argv)
 {
     uint64_t threads = 1, n = 10000000, seed = 42;
-    int quick = 0;
+    int algo = 0;
 
     for (int i = 1; i < argc; i++)
     {
@@ -549,11 +695,23 @@ int main(int argc, char **argv)
             {
                 if (strcmp(value, "builtin") == 0)
                 {
-                    quick = 0;
+                    algo = ALGO_BUILTIN;
                 }
                 else if (strcmp(value, "quicksort") == 0)
                 {
-                    quick = 1;
+                    algo = ALGO_QUICK;
+                }
+                else if (strcmp(value, "mergesort") == 0)
+                {
+                    algo = ALGO_MERGE;
+                }
+                else if (strcmp(value, "radixsort") == 0)
+                {
+                    algo = ALGO_RADIX;
+                }
+                else if (strcmp(value, "bubblesort") == 0)
+                {
+                    algo = ALGO_BUBBLE;
                 }
                 else
                 {
@@ -575,7 +733,7 @@ int main(int argc, char **argv)
 
     // Warm-up: a small sort with the same algorithm and thread count, before the baseline.
     outcome warm;
-    if (!run_cycle(20000, (uint32_t)seed, threads, quick, 0, &warm))
+    if (!run_cycle(20000, (uint32_t)seed, threads, algo, 0, &warm))
     {
         return fail("out of memory");
     }
@@ -584,7 +742,7 @@ int main(int argc, char **argv)
     unsigned long long allocated_before = atomic_load(&g_total_allocated);
 
     outcome result;
-    if (!run_cycle((ptrdiff_t)n, (uint32_t)seed, threads, quick, 1, &result))
+    if (!run_cycle((ptrdiff_t)n, (uint32_t)seed, threads, algo, 1, &result))
     {
         return fail("out of memory");
     }
