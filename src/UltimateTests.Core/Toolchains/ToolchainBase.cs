@@ -18,6 +18,7 @@ public abstract class ToolchainBase(AppPaths paths, SecureDownloader downloader)
         "JAVA_", "_JAVA_", "JDK_JAVA_", "JAVA_HOME", "CLASSPATH",
         "GO", "CGO_",
         "NODE_", "NPM_",
+        "PYTHON", "VIRTUAL_ENV", "CONDA_",
     ];
 
     protected AppPaths Paths { get; } = paths;

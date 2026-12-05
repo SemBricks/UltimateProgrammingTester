@@ -48,3 +48,5 @@ Wrap each strategy's code in the source with markers so the app's Code view can 
 (assembly / bytecode) in the Code view. `mainFile` is the source file shown there.
 
 `quickParameters` is a small workload used when the app only needs to warm up the code (e.g. to capture JIT output).
+
+Python files use `# <strategy:NAME>` / `# </strategy:NAME>` instead of `//` comments.

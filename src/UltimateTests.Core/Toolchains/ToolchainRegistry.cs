@@ -24,6 +24,7 @@ public sealed class ToolchainRegistry
             new CToolchain(paths, downloader),
             new CppToolchain(paths, downloader),
             new NodeToolchain(paths, downloader),
+            new PythonToolchain(paths, downloader),
         ]);
 
     public IToolchain Get(string id) =>
