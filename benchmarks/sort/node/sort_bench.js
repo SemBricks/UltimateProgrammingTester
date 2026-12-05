@@ -58,6 +58,106 @@ function quickSort(a, lo, hi) {
 }
 // </strategy:quicksort>
 
+// <strategy:mergesort>
+// Bottom-up merge sort: insertion-sort blocks of 32, then merge runs of doubling width
+// between the array and a scratch buffer (allocated here: part of the algorithm's cost).
+function mergeSort(a, lo, hi) {
+  const len = hi - lo;
+  if (len < 2) return;
+  for (let s = lo; s < hi; s += 32) {
+    const e = Math.min(s + 32, hi);
+    for (let i = s + 1; i < e; i++) {
+      const v = a[i];
+      let k = i - 1;
+      while (k >= s && a[k] > v) {
+        a[k + 1] = a[k];
+        k--;
+      }
+      a[k + 1] = v;
+    }
+  }
+  const tmp = new Int32Array(len);
+  let src = a.subarray(lo, hi);
+  let dst = tmp;
+  for (let width = 32; width < len; width *= 2) {
+    for (let left = 0; left < len; left += 2 * width) {
+      const mid = Math.min(left + width, len);
+      const right = Math.min(left + 2 * width, len);
+      let i = left;
+      let j = mid;
+      let k = left;
+      while (i < mid && j < right) {
+        dst[k++] = src[i] <= src[j] ? src[i++] : src[j++];
+      }
+      while (i < mid) dst[k++] = src[i++];
+      while (j < right) dst[k++] = src[j++];
+    }
+    const t = src;
+    src = dst;
+    dst = t;
+  }
+  if (src === tmp) a.set(tmp, lo);
+}
+// </strategy:mergesort>
+
+// <strategy:radixsort>
+// LSD radix sort: 4 passes over the bytes of each (non-negative 31-bit) value, counting
+// and scattering into a scratch buffer — no comparisons at all.
+function radixSort(a, lo, hi) {
+  const len = hi - lo;
+  let src = a.subarray(lo, hi);
+  let dst = new Int32Array(len);
+  const count = new Int32Array(256);
+  for (let shift = 0; shift < 32; shift += 8) {
+    count.fill(0);
+    for (let i = 0; i < len; i++) count[(src[i] >> shift) & 255]++;
+    let sum = 0;
+    for (let b = 0; b < 256; b++) {
+      const c = count[b];
+      count[b] = sum;
+      sum += c;
+    }
+    for (let i = 0; i < len; i++) {
+      const v = src[i];
+      dst[count[(v >> shift) & 255]++] = v;
+    }
+    const t = src;
+    src = dst;
+    dst = t;
+  }
+}
+// </strategy:radixsort>
+
+// <strategy:bubblesort>
+// Bubble sort with early exit: n² comparisons — only usable for small N.
+function bubbleSort(a, lo, hi) {
+  for (let end = hi; end > lo + 1; end--) {
+    let swapped = false;
+    for (let i = lo; i < end - 1; i++) {
+      if (a[i] > a[i + 1]) {
+        const t = a[i];
+        a[i] = a[i + 1];
+        a[i + 1] = t;
+        swapped = true;
+      }
+    }
+    if (!swapped) break;
+  }
+}
+// </strategy:bubblesort>
+
+const ALGORITHMS = ['builtin', 'quicksort', 'mergesort', 'radixsort', 'bubblesort'];
+
+function sortChunk(a, lo, hi, algorithm) {
+  switch (algorithm) {
+    case 'quicksort': quickSort(a, lo, hi); break;
+    case 'mergesort': mergeSort(a, lo, hi); break;
+    case 'radixsort': radixSort(a, lo, hi); break;
+    case 'bubblesort': bubbleSort(a, lo, hi); break;
+    default: sortBuiltin(a, lo, hi); break;
+  }
+}
+
 // Two-pointer merge of src[a..b) and src[b..c) into dst[a..c); the left run wins ties.
 function merge(src, a, b, c, dst) {
   let i = a;
@@ -74,8 +174,7 @@ function merge(src, a, b, c, dst) {
 function runJob(job, arrays) {
   if (job.kind === 'sort') {
     const a = arrays[job.target];
-    if (job.quicksort) quickSort(a, job.lo, job.hi);
-    else sortBuiltin(a, job.lo, job.hi);
+    sortChunk(a, job.lo, job.hi, job.algorithm);
   } else if (job.kind === 'merge') {
     merge(arrays[job.src], job.a, job.b, job.c, arrays[1 - job.src]);
   } else if (job.kind === 'copy') {
@@ -84,7 +183,7 @@ function runJob(job, arrays) {
 }
 
 function parseArgs(argv) {
-  const o = { threads: 1, n: 10000000, seed: 42, quicksort: false };
+  const o = { threads: 1, n: 10000000, seed: 42, algorithm: 'builtin' };
   const integer = (text, name, min, max) => {
     if (!/^\d+$/.test(text) || Number(text) < min || Number(text) > max) {
       throw new Error(name + ' must be an integer between ' + min + ' and ' + max);
@@ -108,8 +207,8 @@ function parseArgs(argv) {
       if (key === 'n') o.n = integer(value, 'n', 1, 200000000);
       else if (key === 'seed') o.seed = integer(value, 'seed', 1, 4294967295);
       else if (key === 'algorithm') {
-        if (value !== 'builtin' && value !== 'quicksort') throw new Error("unknown algorithm '" + value + "'");
-        o.quicksort = value === 'quicksort';
+        if (!ALGORITHMS.includes(value)) throw new Error("unknown algorithm '" + value + "'");
+        o.algorithm = value;
       } else throw new Error("unknown parameter '" + key + "'");
     } else {
       throw new Error("unknown argument '" + arg + "'");
@@ -186,7 +285,7 @@ class Pool {
 }
 
 /** Sorts T chunks in parallel, then merges them pairwise in parallel rounds. Returns the sorted array. */
-async function sortAll(data, buffer, threads, quicksort, pool, report) {
+async function sortAll(data, buffer, threads, algorithm, pool, report) {
   const n = data.length;
   const buffers = [data.buffer, buffer ? buffer.buffer : null];
   const arrays = [data, buffer];
@@ -210,7 +309,7 @@ async function sortAll(data, buffer, threads, quicksort, pool, report) {
   progress();
   const sorts = [];
   for (let t = 0; t < threads; t++) {
-    sorts.push({ kind: 'sort', target: 0, lo: bounds[t], hi: bounds[t + 1], quicksort });
+    sorts.push({ kind: 'sort', target: 0, lo: bounds[t], hi: bounds[t + 1], algorithm });
   }
   await execute(sorts);
   done += threads;
@@ -265,7 +364,7 @@ async function main() {
   for (let round = 0; round < 2; round++) {
     const w = generate(20000, o.seed);
     const wb = o.threads > 1 ? new Int32Array(new SharedArrayBuffer(w.length * 4)) : null;
-    await sortAll(w, wb, o.threads, o.quicksort, pool, false);
+    await sortAll(w, wb, o.threads, o.algorithm, pool, false);
   }
   if (pool) await pool.gc();
 
@@ -276,7 +375,7 @@ async function main() {
 
   const cpuBefore = cpuTimeNs();
   const start = process.hrtime.bigint();
-  let sorted = await sortAll(data, buffer, o.threads, o.quicksort, pool, true);
+  let sorted = await sortAll(data, buffer, o.threads, o.algorithm, pool, true);
   const elapsedNs = process.hrtime.bigint() - start;
   const cpuAfter = cpuTimeNs();
 

@@ -15,7 +15,7 @@ type options struct {
 	threads   int
 	n         int
 	seed      uint32
-	quicksort bool
+	algorithm string
 }
 
 func parseUint(text, name string, min, max uint64) (uint64, error) {
@@ -65,10 +65,8 @@ func parseArgs(args []string) (options, error) {
 				o.seed = uint32(v)
 			case "algorithm":
 				switch value {
-				case "builtin":
-					o.quicksort = false
-				case "quicksort":
-					o.quicksort = true
+				case "builtin", "quicksort", "mergesort", "radixsort", "bubblesort":
+					o.algorithm = value
 				default:
 					return o, fmt.Errorf("unknown algorithm '%s'", value)
 				}
@@ -110,6 +108,21 @@ func isSorted(a []int32) bool {
 		}
 	}
 	return true
+}
+
+func sortChunk(a []int32, lo, hi int, algorithm string) {
+	switch algorithm {
+	case "quicksort":
+		quickSort(a, lo, hi)
+	case "mergesort":
+		mergeSort(a, lo, hi)
+	case "radixsort":
+		radixSort(a, lo, hi)
+	case "bubblesort":
+		bubbleSort(a, lo, hi)
+	default:
+		sortBuiltin(a, lo, hi)
+	}
 }
 
 // <strategy:builtin>
@@ -178,6 +191,131 @@ func quickSort(a []int32, lo, hi int) {
 
 // </strategy:quicksort>
 
+// <strategy:mergesort>
+// Bottom-up merge sort: insertion-sort blocks of 32, then merge runs of doubling width
+// between the array and a scratch buffer (allocated here: part of the algorithm's cost).
+//
+//go:noinline
+func mergeSort(a []int32, lo, hi int) {
+	n := hi - lo
+	if n < 2 {
+		return
+	}
+	for s := lo; s < hi; s += 32 {
+		e := s + 32
+		if e > hi {
+			e = hi
+		}
+		for i := s + 1; i < e; i++ {
+			v := a[i]
+			k := i - 1
+			for k >= s && a[k] > v {
+				a[k+1] = a[k]
+				k--
+			}
+			a[k+1] = v
+		}
+	}
+	tmp := make([]int32, n)
+	src := a[lo:hi]
+	dst := tmp
+	for width := 32; width < n; width *= 2 {
+		for left := 0; left < n; left += 2 * width {
+			mid := left + width
+			if mid > n {
+				mid = n
+			}
+			right := left + 2*width
+			if right > n {
+				right = n
+			}
+			i, j, k := left, mid, left
+			for i < mid && j < right {
+				if src[i] <= src[j] {
+					dst[k] = src[i]
+					i++
+				} else {
+					dst[k] = src[j]
+					j++
+				}
+				k++
+			}
+			for i < mid {
+				dst[k] = src[i]
+				i++
+				k++
+			}
+			for j < right {
+				dst[k] = src[j]
+				j++
+				k++
+			}
+		}
+		src, dst = dst, src
+	}
+	if &src[0] == &tmp[0] {
+		copy(a[lo:hi], tmp)
+	}
+}
+
+// </strategy:mergesort>
+
+// <strategy:radixsort>
+// LSD radix sort: 4 passes over the bytes of each (non-negative 31-bit) value, counting
+// and scattering into a scratch buffer — no comparisons at all.
+//
+//go:noinline
+func radixSort(a []int32, lo, hi int) {
+	n := hi - lo
+	if n == 0 {
+		return
+	}
+	src := a[lo:hi]
+	dst := make([]int32, n)
+	var count [256]int
+	for shift := uint(0); shift < 32; shift += 8 {
+		count = [256]int{}
+		for _, v := range src {
+			count[(v>>shift)&255]++
+		}
+		sum := 0
+		for b := 0; b < 256; b++ {
+			c := count[b]
+			count[b] = sum
+			sum += c
+		}
+		for _, v := range src {
+			d := (v >> shift) & 255
+			dst[count[d]] = v
+			count[d]++
+		}
+		src, dst = dst, src
+	}
+}
+
+// </strategy:radixsort>
+
+// <strategy:bubblesort>
+// Bubble sort with early exit: n² comparisons — only usable for small N.
+//
+//go:noinline
+func bubbleSort(a []int32, lo, hi int) {
+	for end := hi; end > lo+1; end-- {
+		swapped := false
+		for i := lo; i < end-1; i++ {
+			if a[i] > a[i+1] {
+				a[i], a[i+1] = a[i+1], a[i]
+				swapped = true
+			}
+		}
+		if !swapped {
+			break
+		}
+	}
+}
+
+// </strategy:bubblesort>
+
 // merge combines src[a:b] and src[b:c] into dst[a:c]; the left run wins ties.
 func merge(src []int32, a, b, c int, dst []int32) {
 	i, j, k := a, b, a
@@ -213,7 +351,7 @@ func runParallel(jobs []func()) {
 }
 
 // sortAll sorts T chunks in parallel, then merges them pairwise in parallel rounds.
-func sortAll(data, buffer []int32, threads int, quicksort, report bool) []int32 {
+func sortAll(data, buffer []int32, threads int, algorithm string, report bool) []int32 {
 	n := len(data)
 	bounds := make([]int, threads+1)
 	for t := 0; t <= threads; t++ {
@@ -236,11 +374,7 @@ func sortAll(data, buffer []int32, threads int, quicksort, report bool) []int32 
 	for t := 0; t < threads; t++ {
 		lo, hi := bounds[t], bounds[t+1]
 		jobs = append(jobs, func() {
-			if quicksort {
-				quickSort(data, lo, hi)
-			} else {
-				sortBuiltin(data, lo, hi)
-			}
+			sortChunk(data, lo, hi, algorithm)
 		})
 	}
 	runParallel(jobs)
@@ -294,7 +428,7 @@ func main() {
 		if o.threads > 1 {
 			wb = make([]int32, len(w))
 		}
-		sortAll(w, wb, o.threads, o.quicksort, false)
+		sortAll(w, wb, o.threads, o.algorithm, false)
 	}
 
 	var stats runtime.MemStats
@@ -313,7 +447,7 @@ func main() {
 
 	cpuBefore := cpuTimeNs()
 	start := nowNs()
-	sorted := sortAll(data, buffer, o.threads, o.quicksort, true)
+	sorted := sortAll(data, buffer, o.threads, o.algorithm, true)
 	elapsed := nowNs() - start
 	cpuAfter := cpuTimeNs()
 

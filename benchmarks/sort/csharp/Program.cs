@@ -86,7 +86,7 @@ internal static class Program
     {
         int[] w = Generate(20_000, options.Seed);
         int[]? wb = options.Threads > 1 ? new int[w.Length] : null;
-        SortAll(w, wb, options.Threads, options.Quicksort, reportProgress: false);
+        SortAll(w, wb, options.Threads, options.Algorithm, reportProgress: false);
     }
 
     private sealed record Measurement(bool Valid, long Checksum, TimeSpan CpuBefore, TimeSpan CpuAfter, Stopwatch Stopwatch);
@@ -101,7 +101,7 @@ internal static class Program
 
         TimeSpan cpuBefore = CpuTime();
         var stopwatch = Stopwatch.StartNew();
-        int[] sorted = SortAll(data, buffer, options.Threads, options.Quicksort, reportProgress: true);
+        int[] sorted = SortAll(data, buffer, options.Threads, options.Algorithm, reportProgress: true);
         stopwatch.Stop();
         TimeSpan cpuAfter = CpuTime();
 
@@ -150,7 +150,7 @@ internal static class Program
     }
 
     /// <summary>Sorts T chunks in parallel, then merges them pairwise in parallel rounds.</summary>
-    private static int[] SortAll(int[] data, int[]? buffer, int threads, bool quicksort, bool reportProgress)
+    private static int[] SortAll(int[] data, int[]? buffer, int threads, string algorithm, bool reportProgress)
     {
         int n = data.Length;
         var bounds = new int[threads + 1];
@@ -179,14 +179,7 @@ internal static class Program
             int hi = bounds[t + 1];
             jobs.Add(() =>
             {
-                if (quicksort)
-                {
-                    QuickSort(data, lo, hi);
-                }
-                else
-                {
-                    SortBuiltin(data, lo, hi);
-                }
+                SortChunk(data, lo, hi, algorithm);
             });
         }
 
@@ -292,6 +285,18 @@ internal static class Program
     private static void WriteProgress(int done, int total) =>
         Console.WriteLine("PROGRESS " + done.ToString(CultureInfo.InvariantCulture) + " " + total.ToString(CultureInfo.InvariantCulture));
 
+    private static void SortChunk(int[] a, int lo, int hi, string algorithm)
+    {
+        switch (algorithm)
+        {
+            case "quicksort": QuickSort(a, lo, hi); break;
+            case "mergesort": MergeSort(a, lo, hi); break;
+            case "radixsort": RadixSort(a, lo, hi); break;
+            case "bubblesort": BubbleSort(a, lo, hi); break;
+            default: SortBuiltin(a, lo, hi); break;
+        }
+    }
+
     // <strategy:builtin>
     // The standard library sort: an introsort (quicksort + heapsort + insertion sort).
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -360,6 +365,140 @@ internal static class Program
     }
     // </strategy:quicksort>
 
+    // <strategy:mergesort>
+    // Bottom-up merge sort: insertion-sort blocks of 32, then merge runs of doubling width
+    // between the array and a scratch buffer (allocated here: part of the algorithm's cost).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void MergeSort(int[] a, int lo, int hi)
+    {
+        int len = hi - lo;
+        if (len < 2)
+        {
+            return;
+        }
+
+        for (int s = lo; s < hi; s += 32)
+        {
+            int e = Math.Min(s + 32, hi);
+            for (int i = s + 1; i < e; i++)
+            {
+                int v = a[i];
+                int k = i - 1;
+                while (k >= s && a[k] > v)
+                {
+                    a[k + 1] = a[k];
+                    k--;
+                }
+
+                a[k + 1] = v;
+            }
+        }
+
+        int[] tmp = new int[len];
+        int[] src = a;
+        int srcOff = lo;
+        int[] dst = tmp;
+        int dstOff = 0;
+        for (int width = 32; width < len; width *= 2)
+        {
+            for (int left = 0; left < len; left += 2 * width)
+            {
+                int mid = Math.Min(left + width, len);
+                int right = Math.Min(left + 2 * width, len);
+                int i = left, j = mid, k = left;
+                while (i < mid && j < right)
+                {
+                    dst[dstOff + k++] = src[srcOff + i] <= src[srcOff + j] ? src[srcOff + i++] : src[srcOff + j++];
+                }
+
+                while (i < mid)
+                {
+                    dst[dstOff + k++] = src[srcOff + i++];
+                }
+
+                while (j < right)
+                {
+                    dst[dstOff + k++] = src[srcOff + j++];
+                }
+            }
+
+            (src, dst) = (dst, src);
+            (srcOff, dstOff) = (dstOff, srcOff);
+        }
+
+        if (src == tmp)
+        {
+            Array.Copy(tmp, 0, a, lo, len);
+        }
+    }
+    // </strategy:mergesort>
+
+    // <strategy:radixsort>
+    // LSD radix sort: 4 passes over the bytes of each (non-negative 31-bit) value, counting
+    // and scattering into a scratch buffer — no comparisons at all.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void RadixSort(int[] a, int lo, int hi)
+    {
+        int len = hi - lo;
+        int[] tmp = new int[len];
+        int[] src = a;
+        int srcOff = lo;
+        int[] dst = tmp;
+        int dstOff = 0;
+        int[] count = new int[256];
+        for (int shift = 0; shift < 32; shift += 8)
+        {
+            Array.Clear(count, 0, 256);
+            for (int i = 0; i < len; i++)
+            {
+                count[(src[srcOff + i] >> shift) & 255]++;
+            }
+
+            int sum = 0;
+            for (int b = 0; b < 256; b++)
+            {
+                int c = count[b];
+                count[b] = sum;
+                sum += c;
+            }
+
+            for (int i = 0; i < len; i++)
+            {
+                int v = src[srcOff + i];
+                dst[dstOff + count[(v >> shift) & 255]++] = v;
+            }
+
+            (src, dst) = (dst, src);
+            (srcOff, dstOff) = (dstOff, srcOff);
+        }
+    }
+    // </strategy:radixsort>
+
+    // <strategy:bubblesort>
+    // Bubble sort with early exit: n² comparisons — only usable for small N.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void BubbleSort(int[] a, int lo, int hi)
+    {
+        for (int end = hi; end > lo + 1; end--)
+        {
+            bool swapped = false;
+            for (int i = lo; i < end - 1; i++)
+            {
+                if (a[i] > a[i + 1])
+                {
+                    (a[i], a[i + 1]) = (a[i + 1], a[i]);
+                    swapped = true;
+                }
+            }
+
+            if (!swapped)
+            {
+                break;
+            }
+        }
+    }
+    // </strategy:bubblesort>
+
     private static TimeSpan CpuTime()
     {
         using var self = Process.GetCurrentProcess();
@@ -379,7 +518,7 @@ internal static class Program
         public int Threads { get; private set; } = 1;
         public int N { get; private set; } = 10_000_000;
         public uint Seed { get; private set; } = 42;
-        public bool Quicksort { get; private set; }
+        public string Algorithm { get; private set; } = "builtin";
 
         public static Options Parse(string[] args)
         {
@@ -406,10 +545,9 @@ internal static class Program
                             case "n": o.N = (int)ParseLong(value, "n", 1, 200_000_000); break;
                             case "seed": o.Seed = (uint)ParseLong(value, "seed", 1, 4_294_967_295); break;
                             case "algorithm":
-                                o.Quicksort = value switch
+                                o.Algorithm = value switch
                                 {
-                                    "builtin" => false,
-                                    "quicksort" => true,
+                                    "builtin" or "quicksort" or "mergesort" or "radixsort" or "bubblesort" => value,
                                     _ => throw new ArgumentException("unknown algorithm '" + value + "'"),
                                 };
                                 break;
