@@ -21,6 +21,7 @@ public sealed class ToolchainRegistry
             new RustToolchain(paths, downloader),
             new JavaToolchain(paths, downloader),
             new GoToolchain(paths, downloader),
+            new NodeToolchain(paths, downloader),
         ]);
 
     public IToolchain Get(string id) =>
