@@ -280,6 +280,7 @@ public sealed class MainViewModel : ViewModelBase
                 Language = t.Id,
                 Version = t.DefaultVersion,
                 Settings = t.NormalizeSettings(null),
+                Enabled = t.Id != "python", // much slower: opt-in
             }).ToList();
         }
 
@@ -301,6 +302,7 @@ public sealed class MainViewModel : ViewModelBase
                 Language = toolchain.Id,
                 Version = toolchain.DefaultVersion,
                 Settings = toolchain.NormalizeSettings(null),
+                Enabled = toolchain.Id != "python", // much slower: opt-in
             }));
         }
 
@@ -477,6 +479,18 @@ public sealed class MainViewModel : ViewModelBase
         if (configurations.Count == 0)
         {
             return new Plan([], "Tick at least one language configuration.");
+        }
+
+        foreach (var configuration in configurations)
+        {
+            try
+            {
+                benchmark.CheckLanguageLimits(configuration.Model.Language, baseParameters);
+            }
+            catch (ArgumentException ex)
+            {
+                return new Plan([], $"{configuration.LanguageName}: {ex.Message}");
+            }
         }
 
         var strategyValues = strategyInput is null ? [(string?)null] : strategies.Select(s => (string?)s).ToList();

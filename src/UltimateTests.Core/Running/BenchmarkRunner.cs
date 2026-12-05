@@ -41,6 +41,7 @@ public sealed class BenchmarkRunner(ToolchainRegistry registry)
             result.LanguageName = toolchain.DisplayName;
             toolchain.ValidateVersion(request.Version);
             result.Parameters = request.Benchmark.NormalizeParameters(request.Parameters);
+            request.Benchmark.CheckLanguageLimits(request.Language, result.Parameters);
             result.Settings = toolchain.NormalizeSettings(request.Settings);
             result.Strategy = request.Benchmark.StrategyParameter is { } sp && result.Parameters.TryGetValue(sp, out var strategy) ? strategy : null;
             result.Machine = MachineInfo.Description;

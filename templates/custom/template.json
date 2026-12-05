@@ -1,0 +1,13 @@
+{
+  "description": "Harness templates for user-defined tests. Each language folder is copied into the test; only userFile is edited by the user.",
+  "languages": {
+    "csharp": { "entry": "CustomTest", "userFile": "UserCode.cs", "symbol": "Work" },
+    "rust":   { "entry": "custom_test", "userFile": "src/user.rs", "symbol": "work" },
+    "java":   { "entry": "CustomTest", "userFile": "UserCode.java", "symbol": "work" },
+    "go":     { "entry": "custom_test", "userFile": "user.go", "symbol": "work" },
+    "c":      { "entry": "custom_test", "userFile": "user.c", "symbol": "work" },
+    "cpp":    { "entry": "custom_test", "userFile": "user.cpp", "symbol": "work" },
+    "node":   { "entry": "custom_test", "userFile": "user.js", "symbol": "work" },
+    "python": { "entry": "custom_test", "userFile": "user.py", "symbol": "work" }
+  }
+}

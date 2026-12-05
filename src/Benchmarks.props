@@ -9,5 +9,10 @@
              LinkBase="benchmarks"
              CopyToOutputDirectory="PreserveNewest"
              CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MSBuildThisFileDirectory)..\templates\**\*"
+             Exclude="$(MSBuildThisFileDirectory)..\templates\**\bin\**;$(MSBuildThisFileDirectory)..\templates\**\obj\**;$(MSBuildThisFileDirectory)..\templates\**\target\**"
+             LinkBase="templates"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

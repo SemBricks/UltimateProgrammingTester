@@ -43,7 +43,13 @@
         "radixsort": "LSD radix sort, 4 passes of 8 bits — no comparisons at all",
         "bubblesort": "Bubble sort — n², only for small N (max 100,000); shows why algorithms matter"
       },
-      "description": "builtin compares each language's standard library; the other strategies are identical hand-written algorithms in every language, so they compare the languages themselves."
+      "description": "builtin compares each language's standard library; the other strategies are identical hand-written algorithms in every language, so they compare the languages themselves.",
+      "defaultSelection": [
+        "builtin",
+        "quicksort",
+        "mergesort",
+        "radixsort"
+      ]
     }
   ],
   "quickParameters": {
@@ -140,6 +146,14 @@
       "n": {
         "max": 100000,
         "reason": "Bubble sort takes n² steps — 10 million numbers would take days. Lower N to 100,000 or less to include it."
+      }
+    }
+  },
+  "languageLimits": {
+    "python": {
+      "n": {
+        "max": 1000000,
+        "reason": "Python is interpreted and roughly 50–100× slower than compiled languages; sorting 10 million numbers with the hand-written algorithms takes minutes per run. Lower N to 1,000,000 or less, or untick Python."
       }
     }
   }

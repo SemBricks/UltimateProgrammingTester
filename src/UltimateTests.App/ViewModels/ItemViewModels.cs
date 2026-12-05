@@ -55,7 +55,8 @@ public sealed class ParameterInputViewModel : ViewModelBase
         _value = definition.Default;
         StrategyOptions = isStrategy
             ? (definition.Options ?? []).Select(o => new OptionToggleViewModel(
-                o, definition.OptionDescriptions?.GetValueOrDefault(o), o == definition.Default, changed)).ToList()
+                o, definition.OptionDescriptions?.GetValueOrDefault(o),
+                definition.DefaultSelection?.Contains(o) ?? o == definition.Default, changed)).ToList()
             : [];
     }
 

@@ -23,6 +23,31 @@ public sealed class BenchmarkDefinition
     /// </summary>
     public Dictionary<string, Dictionary<string, StrategyLimit>>? StrategyLimits { get; init; }
 
+    /// <summary>Per-language parameter limits (e.g. Python only up to a smaller N): language → parameter key → limit.</summary>
+    public Dictionary<string, Dictionary<string, StrategyLimit>>? LanguageLimits { get; init; }
+
+    /// <summary>True for tests the user created in the Custom tests tab.</summary>
+    public bool Custom { get; init; }
+
+    /// <summary>Throws when a parameter exceeds the limit for <paramref name="languageId"/> (e.g. Python with a huge workload).</summary>
+    public void CheckLanguageLimits(string languageId, IReadOnlyDictionary<string, string> parameters)
+    {
+        if (LanguageLimits is null || !LanguageLimits.TryGetValue(languageId, out var limits))
+        {
+            return;
+        }
+
+        foreach (var (key, limit) in limits)
+        {
+            if (limit.Max is { } max && parameters.TryGetValue(key, out var raw) &&
+                long.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, out var value) && value > max)
+            {
+                var label = Parameters.FirstOrDefault(p => p.Key == key)?.Label ?? key;
+                throw new ArgumentException(limit.Reason ?? $"{languageId} allows {label} up to {max:N0}.");
+            }
+        }
+    }
+
     /// <summary>A tiny workload used for warm-up runs (e.g. capturing JIT output).</summary>
     public Dictionary<string, string>? QuickParameters { get; init; }
 
@@ -169,6 +194,9 @@ public sealed class BenchmarkParameter
     public long? Max { get; init; }
     public List<string>? Options { get; init; }
     public Dictionary<string, string>? OptionDescriptions { get; init; }
+
+    /// <summary>For strategy parameters: options ticked by default (falls back to <see cref="Default"/>).</summary>
+    public List<string>? DefaultSelection { get; init; }
 
     /// <summary>True when this parameter scales the amount of work (the estimate multiplies these).</summary>
     public bool Work { get; init; }
