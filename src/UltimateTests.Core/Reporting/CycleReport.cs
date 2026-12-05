@@ -144,7 +144,10 @@ public sealed class CycleReport
             if (ranked.Count >= 2 && bestValue > 0)
             {
                 var second = ranked[1];
-                text += $" That is {Metrics.FormatRatio(second.Median(primary)!.Value / bestValue)} better than the runner-up, {second.Label} ({primary.Format(second.Median(primary)!.Value)}).";
+                var ratio = second.Median(primary)!.Value / bestValue;
+                text += ratio < 1.05
+                    ? $" Practically tied with {second.Label} ({primary.Format(second.Median(primary)!.Value)}) — within measuring noise."
+                    : $" That is {Metrics.FormatRatio(ratio)} better than the runner-up, {second.Label} ({primary.Format(second.Median(primary)!.Value)}).";
             }
 
             headline.Add(text);
@@ -263,7 +266,9 @@ public sealed class CycleReport
             {
                 memoryFindings.Add($"{high.LanguageName} needed {Metrics.FormatRatio(ratio)} more memory than {low.LanguageName} " +
                     $"({Metrics.FormatBytes(high.Median(Metrics.PeakMemory)!.Value)} vs {Metrics.FormatBytes(low.Median(Metrics.PeakMemory)!.Value)}). " +
-                    "For a test that allocates almost nothing, this is mostly the size of the runtime itself (JIT compiler, garbage collector, VM).");
+                    (low.Median(Metrics.Allocated) is { } data and > 1024 * 1024
+                        ? $"Both hold the same data (about {Metrics.FormatBytes(data)}); the difference is the runtime itself (JIT compiler, garbage collector, VM, worker threads) and how much spare memory it keeps."
+                        : "For a test that allocates almost nothing, this is mostly the size of the runtime itself (JIT compiler, garbage collector, VM)."));
             }
             else
             {

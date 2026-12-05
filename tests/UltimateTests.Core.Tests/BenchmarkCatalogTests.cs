@@ -1,0 +1,60 @@
+using UltimateTests.Core.Model;
+using Xunit;
+
+namespace UltimateTests.Core.Tests;
+
+/// <summary>Guards every shipped benchmark: each declared language has its source, strategy markers and symbols.</summary>
+public sealed class BenchmarkCatalogTests
+{
+    private static readonly string[] Languages = ["csharp", "rust", "java", "go", "c", "cpp", "node"];
+
+    public static TheoryData<string> BenchmarkIds()
+    {
+        var data = new TheoryData<string>();
+        foreach (var benchmark in BenchmarkCatalog.Load(Path.Combine(AppContext.BaseDirectory, "benchmarks")))
+        {
+            data.Add(benchmark.Id);
+        }
+
+        return data;
+    }
+
+    private static BenchmarkDefinition Load(string id) =>
+        BenchmarkCatalog.Load(Path.Combine(AppContext.BaseDirectory, "benchmarks")).Single(b => b.Id == id);
+
+    [Fact]
+    public void ShipsCountLoopAndSort()
+    {
+        var ids = BenchmarkCatalog.Load(Path.Combine(AppContext.BaseDirectory, "benchmarks")).Select(b => b.Id).ToList();
+        Assert.Contains("count-loop", ids);
+        Assert.Contains("sort", ids);
+    }
+
+    [Theory]
+    [MemberData(nameof(BenchmarkIds))]
+    public void EveryLanguageHasSourceStrategiesAndSymbols(string id)
+    {
+        var benchmark = Load(id);
+        Assert.NotNull(benchmark.Strategy);
+        foreach (var language in Languages)
+        {
+            Assert.True(benchmark.Supports(language), $"{id} lacks {language}");
+            Assert.False(string.IsNullOrWhiteSpace(benchmark.ReadMainSource(language)));
+            foreach (var strategy in benchmark.Strategy!.Options!)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(benchmark.ReadStrategySource(language, strategy)), $"{id}/{language}: no <strategy:{strategy}> markers");
+                Assert.NotNull(benchmark.GetSymbol(language, strategy));
+            }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(BenchmarkIds))]
+    public void DefaultsAndQuickParametersAreValid(string id)
+    {
+        var benchmark = Load(id);
+        benchmark.NormalizeParameters(null);
+        Assert.NotEmpty(benchmark.QuickRunArguments(benchmark.Strategy?.Default));
+        Assert.Contains(benchmark.Parameters, p => p.Work);
+    }
+}
