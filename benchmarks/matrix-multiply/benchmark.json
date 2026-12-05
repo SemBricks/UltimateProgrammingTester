@@ -1,0 +1,58 @@
+{
+  "id": "matrix-multiply",
+  "name": "Matrix multiplication (floating point)",
+  "description": "Multiplies two N×N matrices of floating-point numbers — the core of graphics, physics and machine learning. Measures floating-point speed, CPU-cache use and automatic vectorisation (SIMD). Multi-threaded: the rows of the result are split over the threads. The numbers are chosen so the result is exact, so every language must produce the identical matrix.",
+  "strategyParameter": "strategy",
+  "workUnit": "multiply-adds",
+  "workFormula": "cube",
+  "maxPlausibleOpsPerNsPerThread": 100,
+  "parameters": [
+    {
+      "key": "n",
+      "label": "Matrix size (N × N)",
+      "kind": "integer",
+      "default": "1024",
+      "min": 1,
+      "max": 4096,
+      "work": true,
+      "description": "Work grows with N³: 1024 ≈ 1.1 billion multiply-adds, 2048 ≈ 8.6 billion. Memory: 3 × N² × 8 bytes (1024 → 24 MB)."
+    },
+    {
+      "key": "seed",
+      "label": "Random seed",
+      "kind": "integer",
+      "default": "42",
+      "min": 1,
+      "max": 4294967295,
+      "description": "Same seed = exactly the same matrices in every language."
+    },
+    {
+      "key": "strategy",
+      "label": "Strategy",
+      "kind": "choice",
+      "default": "ikj",
+      "defaultSelection": [ "naive", "ikj", "blocked" ],
+      "options": [ "naive", "ikj", "blocked" ],
+      "optionDescriptions": {
+        "naive": "Textbook loop order — reads B column by column, so the CPU cache misses all the time",
+        "ikj": "Same work in a cache-friendly order — reads memory row by row, easy for compilers to vectorise (SIMD)",
+        "blocked": "Works on 64×64 tiles that stay in the CPU cache — the classic optimisation for large matrices"
+      },
+      "description": "All three do exactly the same multiply-adds; only the order differs. The difference shows how much memory access patterns matter."
+    }
+  ],
+  "quickParameters": { "n": "64" },
+  "languageLimits": {
+    "python": { "n": { "max": 256, "reason": "Python is interpreted; a 1024 × 1024 multiplication is over a billion Python operations and takes many minutes. Lower N to 256 or less, or untick Python." } }
+  },
+  "implementations": {
+    "csharp": { "path": "csharp", "entry": "MatrixMultiply", "mainFile": "Program.cs", "symbols": { "naive": "MultiplyNaive", "ikj": "MultiplyIkj", "blocked": "MultiplyBlocked" } },
+    "rust": { "path": "rust", "entry": "matrix_multiply", "mainFile": "src/main.rs", "symbols": { "naive": "multiply_naive", "ikj": "multiply_ikj", "blocked": "multiply_blocked" } },
+    "java": { "path": "java", "entry": "MatrixMultiply", "mainFile": "MatrixMultiply.java", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } },
+    "go": { "path": "go", "entry": "matrix_multiply", "mainFile": "main.go", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } },
+    "c": { "path": "c", "entry": "matrix_multiply", "mainFile": "matrix_multiply.c", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } },
+    "cpp": { "path": "cpp", "entry": "matrix_multiply", "mainFile": "matrix_multiply.cpp", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } },
+    "node": { "path": "node", "entry": "matrix_multiply", "mainFile": "matrix_multiply.js", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } },
+    "python": { "path": "python", "entry": "matrix_multiply", "mainFile": "matrix_multiply.py", "symbols": { "naive": "multiplyNaive", "ikj": "multiplyIkj", "blocked": "multiplyBlocked" } }
+  }
+}

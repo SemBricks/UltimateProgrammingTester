@@ -120,3 +120,11 @@ public sealed class WorkEstimateTests
     public void ProductOfWorkParametersByDefault() =>
         Assert.Equal(2_000_000_000L, (long)Load("count-loop").EstimateWork(new Dictionary<string, string> { ["x"] = "2000", ["y"] = "1.000.000" })!.Value);
 }
+
+public sealed class CubeWorkTests
+{
+    [Fact]
+    public void MatrixMultiplyIsNCubed() =>
+        Assert.Equal(1_073_741_824L, (long)BenchmarkCatalog.Load(Path.Combine(AppContext.BaseDirectory, "benchmarks"))
+            .Single(b => b.Id == "matrix-multiply").EstimateWork(new Dictionary<string, string> { ["n"] = "1024" })!.Value);
+}

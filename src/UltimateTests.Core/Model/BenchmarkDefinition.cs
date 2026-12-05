@@ -49,6 +49,12 @@ public sealed class BenchmarkDefinition
             return total;
         }
 
+        if (WorkFormula == "cube")
+        {
+            var n = Parameters.FirstOrDefault(p => p.Work && !p.IsChoice) is { } p0 ? Value(p0.Key) : -1;
+            return n < 0 ? null : System.Numerics.BigInteger.Pow(n, 3);
+        }
+
         System.Numerics.BigInteger product = 1;
         var any = false;
         foreach (var p in Parameters.Where(p => p.Work && !p.IsChoice))
