@@ -53,6 +53,8 @@ public static class ResultProtocol
         result.HeapAfterBytes = Int64(root, "heapAfterBytes");
         result.LeakedBytes = Int64(root, "leakedBytes");
         result.AllocatedBytes = Int64(root, "allocatedBytes");
+        result.GcCount = Int64(root, "gcCount");
+        result.GcPauseMs = Int64(root, "gcPauseNs") is { } gcNs ? gcNs / 1_000_000.0 : null;
         if (Int64(root, "threads") is { } threads)
         {
             result.Threads = (int)threads;

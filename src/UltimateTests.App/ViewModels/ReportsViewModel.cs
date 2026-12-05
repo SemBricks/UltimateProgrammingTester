@@ -124,6 +124,9 @@ public sealed class ReportsViewModel : ViewModelBase
         Winners.ReplaceAll(Metrics.All
             .Select(m => (Metric: m, Best: report.Ranked(m).FirstOrDefault(g => g.Median(m) is not null && !g.WorkSkipped)))
             .Where(x => x.Best is not null && report.Groups.Count(g => g.Median(x.Metric) is not null) > 1)
+            // A GC "winner" would be misleading while languages without any garbage collector are in the cycle.
+            .Where(x => x.Metric.Metric is not (ReportMetric.GcPause or ReportMetric.GcCount) ||
+                        report.Groups.Where(g => g.AnySucceeded).All(g => g.Median(x.Metric) is not null))
             .Select(x => new WinnerCardViewModel(
                 char.ToUpperInvariant(x.Metric.BestWord[0]) + x.Metric.BestWord[1..],
                 x.Best!.Label,

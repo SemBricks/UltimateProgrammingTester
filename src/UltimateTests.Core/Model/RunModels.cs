@@ -92,6 +92,12 @@ public sealed class RunResult
 
     public long? AllocatedBytes { get; set; }
 
+    /// <summary>Garbage collections during the measured section (null = language has no garbage collector / not reported).</summary>
+    public long? GcCount { get; set; }
+
+    /// <summary>Total garbage-collection pause time during the measured section.</summary>
+    public double? GcPauseMs { get; set; }
+
     public string SettingsText => Settings.Count == 0 ? "defaults" : string.Join(", ", Settings.Select(kv => $"{kv.Key}={kv.Value}"));
     public string ParametersText => string.Join(", ", Parameters.Select(kv => $"{kv.Key}={kv.Value}"));
 }

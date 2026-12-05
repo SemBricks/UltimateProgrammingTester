@@ -11,6 +11,8 @@ public enum ReportMetric
     PeakMemory,
     Leaked,
     Allocated,
+    GcPause,
+    GcCount,
 }
 
 /// <summary>Describes one measurable aspect. For every metric lower is better.</summary>
@@ -58,7 +60,17 @@ public static class Metrics
         "Total heap memory requested while the test ran (even if released again). Lower means less pressure on the allocator / GC.",
         r => r.AllocatedBytes, FormatBytes);
 
-    public static readonly IReadOnlyList<MetricInfo> All = [Speed, TotalTime, CpuTime, PeakMemory, Leaked, Allocated];
+    public static readonly MetricInfo GcPause = new(
+        ReportMetric.GcPause, "Garbage-collector pause time", "GC pauses", "least disturbed by the GC",
+        "Time the garbage collector spent cleaning up memory during the test. Only C#, Java, Go, Node.js and Python have a garbage collector; Rust, C and C++ manage memory without one. Lower is better.",
+        r => r.GcPauseMs, FormatMs);
+
+    public static readonly MetricInfo GcCount = new(
+        ReportMetric.GcCount, "Garbage collections", "GC runs", "fewest garbage collections",
+        "How many times the garbage collector ran during the test. Many collections usually mean many short-lived allocations. Lower is better.",
+        r => r.GcCount, v => $"{v:N0}×");
+
+    public static readonly IReadOnlyList<MetricInfo> All = [Speed, TotalTime, CpuTime, PeakMemory, Leaked, Allocated, GcPause, GcCount];
 
     public static MetricInfo Get(ReportMetric metric) => All.First(m => m.Metric == metric);
 

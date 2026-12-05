@@ -60,6 +60,8 @@
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Peak mem (MB)" Binding="{Binding PeakMemoryMb, StringFormat='{}{0:N1}'}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Leaked (B)" Binding="{Binding LeakedBytes, StringFormat='{}{0:N0}'}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Allocated (B)" Binding="{Binding AllocatedBytes, StringFormat='{}{0:N0}'}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="GC runs" Binding="{Binding GcCount, StringFormat='{}{0:N0}'}" />
+                  <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="GC pauses (ms)" Binding="{Binding GcPauseMs, StringFormat='{}{0:N1}'}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Parameters" Binding="{Binding Parameters}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Settings" Binding="{Binding Settings}" />
               <DataGridTextColumn x:DataType="vm:ResultRowViewModel" Header="Runtime" Binding="{Binding Runtime}" />

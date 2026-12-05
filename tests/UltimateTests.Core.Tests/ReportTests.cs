@@ -47,3 +47,68 @@ public sealed class ReportTests
         Assert.DoesNotContain(report.Groups, g => g.WorkSkipped);
     }
 }
+
+public sealed class StabilityAndGcTests
+{
+    private static RunResult Run(string language, string name, double ms, long? gcCount, double? gcMs, Guid cycle) => new()
+    {
+        CycleId = cycle,
+        BenchmarkId = "sort",
+        BenchmarkName = "Sort N numbers",
+        Language = language,
+        LanguageName = name,
+        ConfigurationName = name,
+        Strategy = "builtin",
+        Threads = 1,
+        Status = RunStatus.Succeeded,
+        Operations = 10_000_000,
+        ElapsedMs = ms,
+        GcCount = gcCount,
+        GcPauseMs = gcMs,
+        Parameters = new Dictionary<string, string> { ["n"] = "10000000", ["algorithm"] = "builtin" },
+    };
+
+    [Fact]
+    public void VariationIsComputedFromRepetitions()
+    {
+        var cycle = Guid.NewGuid();
+        var report = CycleReport.Build([Run("rust", "Rust", 100, null, null, cycle), Run("rust", "Rust", 110, null, null, cycle), Run("rust", "Rust", 90, null, null, cycle)]).Single();
+        var variation = report.Groups.Single().Variation(Metrics.Speed);
+        Assert.NotNull(variation);
+        Assert.InRange(variation!.Value, 0.09, 0.11);
+        Assert.Contains(report.Insights(Metrics.Speed), s => s.Title == "Stability");
+    }
+
+    [Fact]
+    public void SingleRunsGetARepetitionsTip()
+    {
+        var cycle = Guid.NewGuid();
+        var report = CycleReport.Build([Run("rust", "Rust", 100, null, null, cycle), Run("java", "Java", 200, 5, 12, cycle)]).Single();
+        var stability = report.Insights(Metrics.Speed).Single(s => s.Title == "Stability");
+        Assert.Contains("Repetitions", stability.Items[0], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GarbageCollectionIsExplainedPerLanguage()
+    {
+        var cycle = Guid.NewGuid();
+        var report = CycleReport.Build([Run("rust", "Rust", 100, null, null, cycle), Run("java", "Java", 200, 5, 12, cycle), Run("csharp", "C#", 150, 0, 0, cycle)]).Single();
+        var memory = report.Insights(Metrics.Speed).Single(s => s.Title == "Memory").Items;
+        Assert.Contains(memory, i => i.StartsWith("Garbage collector: Java", StringComparison.Ordinal) && i.Contains("5 times", StringComparison.Ordinal));
+        Assert.Contains(memory, i => i.StartsWith("C#:", StringComparison.Ordinal) && i.Contains("never had to run", StringComparison.Ordinal));
+        Assert.Contains(memory, i => i.StartsWith("Rust has no garbage collector", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void DifferenceWithinNoiseIsATie()
+    {
+        var cycle = Guid.NewGuid();
+        var report = CycleReport.Build(
+        [
+            Run("rust", "Rust", 100, null, null, cycle), Run("rust", "Rust", 120, null, null, cycle),
+            Run("c", "C", 112, null, null, cycle), Run("c", "C", 118, null, null, cycle),
+        ]).Single();
+        var headline = report.Insights(Metrics.Speed).Single(s => s.Title == "Headline").Items[0];
+        Assert.Contains("Practically tied", headline, StringComparison.Ordinal);
+    }
+}

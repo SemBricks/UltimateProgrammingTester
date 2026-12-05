@@ -269,6 +269,8 @@ public sealed class ResultRowViewModel(RunResult result)
     public double? PeakMemoryMb => (Result.PeakMemoryBytes ?? Result.HostPeakMemoryBytes) / 1048576.0;
     public long? LeakedBytes => Result.LeakedBytes;
     public long? AllocatedBytes => Result.AllocatedBytes;
+    public long? GcCount => Result.GcCount;
+    public double? GcPauseMs => Result.GcPauseMs;
     public string? Runtime => Result.Runtime;
     public string? Error => Result.Error;
 }
@@ -330,7 +332,9 @@ public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewMo
                 relative = $"+{metric.Format(value - best)}";
             }
 
-            var range = g.Range(metric) is { } r ? $"{metric.Format(r.Min)} – {metric.Format(r.Max)}" : null;
+            var range = g.Range(metric) is { } r
+                ? $"±{g.Variation(metric) ?? 0:P0} over {g.SucceededCount} runs ({metric.Format(r.Min)} – {metric.Format(r.Max)})"
+                : null;
             return new BarRowViewModel(g.Label, metric.Format(value), Math.Max(0, value) / max * 100, LanguageColors.For(g.Language), relative, range, g == bestGroup);
         }).ToList();
         return new ChartViewModel(metric, rows, isPrimary);

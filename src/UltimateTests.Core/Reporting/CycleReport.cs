@@ -55,6 +55,27 @@ public sealed class ReportGroup
         return values.Count % 2 == 1 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
     }
 
+    /// <summary>Run-to-run variation (relative standard deviation, e.g. 0.03 = ±3%) when there are 2+ successful runs.</summary>
+    public double? Variation(MetricInfo metric)
+    {
+        var values = Succeeded.Select(metric.Selector).Where(v => v.HasValue).Select(v => v!.Value).ToList();
+        if (values.Count < 2)
+        {
+            return null;
+        }
+
+        var mean = values.Average();
+        if (mean <= 0)
+        {
+            return null;
+        }
+
+        var variance = values.Sum(v => (v - mean) * (v - mean)) / (values.Count - 1);
+        return Math.Sqrt(variance) / mean;
+    }
+
+    public int SucceededCount => Succeeded.Count();
+
     public (double Min, double Max)? Range(MetricInfo metric)
     {
         var values = Succeeded.Select(metric.Selector).Where(v => v.HasValue).Select(v => v!.Value).ToList();
@@ -175,7 +196,9 @@ public sealed class CycleReport
             {
                 var second = ranked[1];
                 var ratio = second.Median(primary)!.Value / bestValue;
-                text += ratio < 1.05
+                // A difference smaller than the measured run-to-run noise is a tie, not a win.
+                var noise = Math.Max(0.05, 2 * Math.Max(best.Variation(primary) ?? 0, second.Variation(primary) ?? 0));
+                text += ratio < 1 + noise
                     ? $" Practically tied with {second.Label} ({primary.Format(second.Median(primary)!.Value)}) — within measuring noise."
                     : $" That is {Metrics.FormatRatio(ratio)} better than the runner-up, {second.Label} ({primary.Format(second.Median(primary)!.Value)}).";
             }
@@ -347,7 +370,63 @@ public sealed class CycleReport
                 : $"Possible leaks: {string.Join("; ", leaky.Select(g => $"{g.Label} kept {Metrics.FormatBytes(g.Median(Metrics.Leaked)!.Value)}"))}.");
         }
 
+        // Garbage collection.
+        var gcGroups = Groups.Where(g => g.Median(Metrics.GcCount) is not null).ToList();
+        if (gcGroups.Count > 0)
+        {
+            var busiest = gcGroups.MaxBy(g => g.Median(Metrics.GcPause) ?? g.Median(Metrics.GcCount) ?? 0)!;
+            var quiet = gcGroups.Where(g => g.Median(Metrics.GcCount) == 0).Select(g => g.LanguageName).Distinct().ToList();
+            var noGc = Groups.Where(g => g.AnySucceeded && g.Median(Metrics.GcCount) is null).Select(g => g.LanguageName).Distinct().ToList();
+            if ((busiest.Median(Metrics.GcCount) ?? 0) > 0)
+            {
+                var pause = busiest.Median(Metrics.GcPause) is { } ms ? $" pausing for {Metrics.FormatMs(ms)} in total" : string.Empty;
+                var share = busiest.Median(Metrics.GcPause) is { } p && busiest.Median(Metrics.Speed) is > 0
+                    ? $" ({p / busiest.Median(Metrics.Speed)!.Value:P0} of its run time)"
+                    : string.Empty;
+                memoryFindings.Add($"Garbage collector: {busiest.Label} collected {busiest.Median(Metrics.GcCount):N0} times{pause}{share}.");
+            }
+
+            if (quiet.Count > 0)
+            {
+                memoryFindings.Add($"{string.Join(", ", quiet)}: the garbage collector never had to run during the test.");
+            }
+
+            if (noGc.Count > 0)
+            {
+                memoryFindings.Add($"{string.Join(", ", noGc)} {(noGc.Count == 1 ? "has" : "have")} no garbage collector — memory is freed explicitly or by ownership rules, so there are no GC pauses.");
+            }
+        }
+
         Add("Memory", memoryFindings);
+
+        // Stability across repetitions.
+        var stability = new List<string>();
+        var measured = Groups.Where(g => g.Variation(Metrics.Speed) is not null).ToList();
+        if (measured.Count == 0)
+        {
+            if (Groups.Count > 0)
+            {
+                stability.Add("Each combination ran once, so run-to-run noise is unknown. Set Repetitions to 3 or more to see how stable these numbers are; differences below about 5% may be noise.");
+            }
+        }
+        else
+        {
+            var variations = measured.Select(g => g.Variation(Metrics.Speed)!.Value).Order().ToList();
+            var typical = variations[variations.Count / 2];
+            stability.Add(typical <= 0.03
+                ? $"Very stable: repeated runs typically differed by only ±{typical:P1}, so small differences between languages are real."
+                : typical <= 0.10
+                    ? $"Reasonably stable: repeated runs typically differed by ±{typical:P1}. Treat differences smaller than about {2 * typical:P0} as a tie."
+                    : $"Noisy: repeated runs typically differed by ±{typical:P1}. Close other programs or add repetitions; differences below about {2 * typical:P0} are not meaningful.");
+            var noisy = measured.Where(g => g.Variation(Metrics.Speed) > Math.Max(0.10, 2 * typical)).OrderByDescending(g => g.Variation(Metrics.Speed)).Take(3).ToList();
+            if (noisy.Count > 0)
+            {
+                stability.Add("Least stable: " + string.Join("; ", noisy.Select(g => $"{g.Label} ±{g.Variation(Metrics.Speed):P0}")) +
+                    " — often JIT warm-up, garbage collection or other programs competing for the CPU.");
+            }
+        }
+
+        Add("Stability", stability);
         return sections;
 
         void Add(string title, List<string> items)
