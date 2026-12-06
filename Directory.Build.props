@@ -22,6 +22,6 @@
     <Product>Ultimate Programming Tester</Product>
     <Company>SemBricks B.V.</Company>
     <Copyright>Copyright © 2026 SemBricks B.V. Licensed under the EUPL-1.2.</Copyright>
-    <Version>0.1.0</Version>
+    <Version>1.0.0</Version>
   </PropertyGroup>
 </Project>
