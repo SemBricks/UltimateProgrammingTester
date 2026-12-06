@@ -155,6 +155,28 @@ public sealed class SecurityTests
     {
         SecureDownloader.EnsureAllowed(new Uri("https://static.rust-lang.org/rustup/dist/x/rustup-init"));
         SecureDownloader.EnsureAllowed(new Uri("https://builds.dotnet.microsoft.com/dotnet/x.zip"));
+        SecureDownloader.EnsureAllowed(new Uri("https://github.com/adoptium/temurin25-binaries/releases/download/x/OpenJDK.zip"));
+        SecureDownloader.EnsureAllowed(new Uri("https://github.com/astral-sh/python-build-standalone/releases/download/x/cpython.tar.gz"));
+        SecureDownloader.EnsureAllowed(new Uri("https://api.github.com/repos/mstorsjo/llvm-mingw/releases?per_page=100"));
+    }
+
+    [Theory]
+    [InlineData("https://github.com/someone/evil/releases/download/x/OpenJDK.zip")]
+    [InlineData("https://github.com/adoptium-evil/x/releases/download/x.zip")]
+    [InlineData("https://github.com/mstorsjo/llvm-mingw-fork/releases/download/x.zip")]
+    [InlineData("https://api.github.com/repos/someone/evil/releases")]
+    public void DownloaderOnlyAllowsKnownGitHubProjects(string url) =>
+        Assert.Throws<SecurityException>(() => SecureDownloader.EnsureAllowed(new Uri(url)));
+
+    [Fact]
+    public void ArchiveLimitsRejectHugeArchives()
+    {
+        ArchiveExtractor.CheckZipLimits(1000, 500L * 1024 * 1024);
+        Assert.Throws<InvalidDataException>(() => ArchiveExtractor.CheckZipLimits(ArchiveExtractor.MaxEntries + 1, 1));
+        Assert.Throws<InvalidDataException>(() => ArchiveExtractor.CheckZipLimits(10, ArchiveExtractor.MaxUnpackedBytes + 1));
+
+        using var limited = new LimitedReadStream(new MemoryStream(new byte[100]), 64);
+        Assert.Throws<InvalidDataException>(() => limited.CopyTo(Stream.Null));
     }
 
     [Fact]
@@ -181,5 +203,98 @@ public sealed class SecurityTests
     [InlineData("=cmd()", "\"'=cmd()\"")]
     [InlineData("@SUM(A1)", "\"'@SUM(A1)\"")]
     [InlineData("say \"hi\"", "\"say \"\"hi\"\"\"")]
+    [InlineData("  =HYPERLINK(\"x\")", "\"'  =HYPERLINK(\"\"x\"\")\"")]
+    [InlineData("|cmd", "\"'|cmd\"")]
+    [InlineData("C# 10.0", "\"C# 10.0\"")]
     public void CsvNeutralisesFormulas(string input, string expected) => Assert.Equal(expected, CsvExporter.Text(input));
+}
+
+public sealed class ToolchainIsolationTests
+{
+    [Fact]
+    public void CargoConfigOutsideHomeIsForeignInsideHomeIsNot()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "upt-cargo-" + Guid.NewGuid().ToString("N"));
+        var home = Path.Combine(root, "home");
+        var cargoHome = Path.Combine(home, "data", "runtimes", "rust", ".cargo");
+        var work = Path.Combine(home, "data", "runtimes", "rust");
+        try
+        {
+            Directory.CreateDirectory(cargoHome);
+            File.WriteAllText(Path.Combine(cargoHome, "config.toml"), ""); // the app's own private CARGO_HOME: ignored
+            Assert.Empty(UltimateTests.Core.Toolchains.RustToolchain.FindCargoConfigs(work, cargoHome, home));
+
+            Directory.CreateDirectory(Path.Combine(home, ".cargo"));
+            File.WriteAllText(Path.Combine(home, ".cargo", "config.toml"), "");
+            Directory.CreateDirectory(Path.Combine(root, ".cargo"));
+            File.WriteAllText(Path.Combine(root, ".cargo", "config"), "");
+
+            var found = UltimateTests.Core.Toolchains.RustToolchain.FindCargoConfigs(work, cargoHome, home).ToList();
+            Assert.Contains(found, f => f.File == Path.Combine(home, ".cargo", "config.toml") && !f.Foreign);
+            Assert.Contains(found, f => f.File == Path.Combine(root, ".cargo", "config") && f.Foreign);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void DotNetGlobalJsonPinsTheInstalledSdk()
+    {
+        using var doc = System.Text.Json.JsonDocument.Parse(UltimateTests.Core.Toolchains.DotNetToolchain.GlobalJson("10.0.404"));
+        Assert.Equal("10.0.404", doc.RootElement.GetProperty("sdk").GetProperty("version").GetString());
+        Assert.Equal("disable", doc.RootElement.GetProperty("sdk").GetProperty("rollForward").GetString());
+    }
+}
+
+public sealed class ProcessOutputTests
+{
+    [Fact]
+    public async Task LinesAreSplitLikeReadLineAndCappedInLength()
+    {
+        var lines = new List<string>();
+        var text = "a\r\nb\nc\rd\n" + new string('x', UltimateTests.Core.Infrastructure.ProcessRunner.MaxLineChars + 10) + "\nlast";
+        await UltimateTests.Core.Infrastructure.ProcessRunner.ReadLinesAsync(new StringReader(text), lines.Add);
+
+        Assert.Equal(["a", "b", "c", "d"], lines.Take(4));
+        Assert.StartsWith(new string('x', 100), lines[4], StringComparison.Ordinal);
+        Assert.EndsWith("(line cut off: longer than 64K characters)", lines[4], StringComparison.Ordinal);
+        Assert.True(lines[4].Length < UltimateTests.Core.Infrastructure.ProcessRunner.MaxLineChars + 100);
+        Assert.Equal("last", lines[5]);
+        Assert.Equal(6, lines.Count);
+    }
+}
+
+public sealed class CatalogSafetyTests
+{
+    [Fact]
+    public void BrokenOrUnsafeDefinitionsAreSkippedNotFatal()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "upt-catalog-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            void Write(string folder, string json)
+            {
+                Directory.CreateDirectory(Path.Combine(root, folder));
+                File.WriteAllText(Path.Combine(root, folder, "benchmark.json"), json);
+            }
+
+            Write("a-good", """{ "id": "good", "name": "Good", "implementations": { "c": { "path": "c", "entry": "good" } } }""");
+            Write("b-traversal", """{ "id": "../../evil", "name": "Evil", "implementations": {} }""");
+            Write("c-entry", """{ "id": "entry", "name": "Entry", "implementations": { "c": { "path": "c", "entry": "--evil" } } }""");
+            Write("d-broken", "{ this is not json");
+            Write("e-duplicate", """{ "id": "good", "name": "Again", "implementations": {} }""");
+
+            var problems = new List<string>();
+            var loaded = UltimateTests.Core.Model.BenchmarkCatalog.Load(root, problems.Add);
+
+            Assert.Equal("good", Assert.Single(loaded).Id);
+            Assert.Equal(4, problems.Count);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

@@ -19,6 +19,7 @@ internal static class Program
             }
         }
 
+        UltimateTests.Core.Infrastructure.ChildProcessGuard.Install();
         try
         {
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);

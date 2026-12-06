@@ -89,6 +89,8 @@ public static class ProcessRunner
             throw new InvalidOperationException($"Could not start '{spec.FileName}'.");
         }
 
+        using var tracking = ChildProcessGuard.TrackScope(process);
+
         try
         {
             process.StandardInput.Close();
@@ -183,21 +185,72 @@ public static class ProcessRunner
         }
     }
 
+    /// <summary>Longer lines are cut off, so a child printing without newlines cannot exhaust the app's memory.</summary>
+    public const int MaxLineChars = 64 * 1024;
+
     private static async Task PumpAsync(StreamReader reader, Action<string>? onLine)
     {
         try
         {
-            string? line;
-            while ((line = await reader.ReadLineAsync().ConfigureAwait(false)) is not null)
-            {
-                onLine?.Invoke(line);
-            }
+            await ReadLinesAsync(reader, onLine ?? (_ => { })).ConfigureAwait(false);
         }
         catch (IOException)
         {
         }
         catch (ObjectDisposedException)
         {
+        }
+    }
+
+    /// <summary>Splits the stream into lines like ReadLine, but never keeps more than <see cref="MaxLineChars"/> per line.</summary>
+    internal static async Task ReadLinesAsync(TextReader reader, Action<string> onLine)
+    {
+        var buffer = new char[8192];
+        var line = new StringBuilder();
+        var truncated = false;
+        var pendingCarriageReturn = false;
+
+        void Emit()
+        {
+            onLine(truncated ? line + " … (line cut off: longer than 64K characters)" : line.ToString());
+            line.Clear();
+            truncated = false;
+        }
+
+        int read;
+        while ((read = await reader.ReadAsync(buffer.AsMemory()).ConfigureAwait(false)) > 0)
+        {
+            for (var i = 0; i < read; i++)
+            {
+                var c = buffer[i];
+                if (pendingCarriageReturn)
+                {
+                    pendingCarriageReturn = false;
+                    if (c == '\n')
+                    {
+                        continue; // CR LF counts as one line break
+                    }
+                }
+
+                if (c is '\n' or '\r')
+                {
+                    pendingCarriageReturn = c == '\r';
+                    Emit();
+                }
+                else if (line.Length < MaxLineChars)
+                {
+                    line.Append(c);
+                }
+                else
+                {
+                    truncated = true;
+                }
+            }
+        }
+
+        if (line.Length > 0 || truncated)
+        {
+            Emit();
         }
     }
 }

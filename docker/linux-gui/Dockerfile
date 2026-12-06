@@ -3,7 +3,8 @@
 #   build:  docker build -f docker/linux-gui/Dockerfile -t upt-linux-gui .        (after scripts/publish.sh linux-x64)
 #   run:    docker run -d --name upt-linux-gui -p 127.0.0.1:6080:6080 -v upt-linux-data:/home/tester/.local/share upt-linux-gui
 #   open:   http://localhost:6080/vnc.html?autoconnect=1&resize=remote
-FROM ubuntu:26.04
+# Pinned to an exact image (ubuntu:26.04 as of 2026-12-06) so a rebuild cannot silently pull something else.
+FROM ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8 \

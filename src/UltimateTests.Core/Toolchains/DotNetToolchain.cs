@@ -202,7 +202,7 @@ public sealed partial class DotNetToolchain(AppPaths paths, SecureDownloader dow
         {
             // Build settings never change the binary (they are runtime knobs), so the cache key is
             // source + SDK only.
-            var key = FileSystem.ShortHash($"{FileSystem.HashDirectory(sourceDir)}|{version}|{info.SdkVersion}|v1");
+            var key = FileSystem.ShortHash($"{FileSystem.HashDirectory(sourceDir)}|{version}|{info.SdkVersion}|v2");
             var work = WorkDirectory(benchmark, key);
             var output = Path.Combine(work, "out");
             var assembly = Path.Combine(output, entry + ".dll");
@@ -215,6 +215,9 @@ public sealed partial class DotNetToolchain(AppPaths paths, SecureDownloader dow
                 // Isolate the build from anything above the work folder and from user NuGet sources.
                 File.WriteAllText(Path.Combine(work, "Directory.Build.props"), "<Project />");
                 File.WriteAllText(Path.Combine(work, "Directory.Build.targets"), "<Project />");
+                // MSBuild/the SDK also search parent folders for these; stub them so nothing above can take part.
+                File.WriteAllText(Path.Combine(work, "Directory.Packages.props"), "<Project />");
+                File.WriteAllText(Path.Combine(work, "global.json"), GlobalJson(info.SdkVersion));
                 File.WriteAllText(Path.Combine(work, "NuGet.config"), IsolatedNuGetConfig);
 
                 var spec = new ProcessSpec
@@ -295,6 +298,10 @@ public sealed partial class DotNetToolchain(AppPaths paths, SecureDownloader dow
             "The JIT compiles a method several times: 'Tier0' is the quick first version, 'OSR'/'Tier1' are the optimized versions that " +
             "replace it while the loop is running. The optimized listing is what the long benchmark spends its time in.");
     }
+
+    /// <summary>Pins the build to the SDK the app installed, so a global.json higher up cannot redirect it.</summary>
+    internal static string GlobalJson(string sdkVersion) =>
+        "{ \"sdk\": { \"version\": \"" + sdkVersion + "\", \"rollForward\": \"disable\", \"allowPrerelease\": true } }";
 
     private const string IsolatedNuGetConfig = """
         <?xml version="1.0" encoding="utf-8"?>

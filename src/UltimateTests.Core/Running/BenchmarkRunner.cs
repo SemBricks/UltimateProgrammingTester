@@ -13,6 +13,9 @@ namespace UltimateTests.Core.Running;
 /// </summary>
 public sealed class BenchmarkRunner(ToolchainRegistry registry)
 {
+    /// <summary>How many lines a test may print (besides the protocol) before further output is suppressed.</summary>
+    public const int MaxOutputLinesPerRun = 200;
+
     private static readonly TimeSpan SampleInterval = TimeSpan.FromMilliseconds(10);
 
     public bool AutoInstallMissingRuntimes { get; set; } = true;
@@ -85,6 +88,23 @@ public sealed class BenchmarkRunner(ToolchainRegistry registry)
             progress?.Report(new RunProgress(RunPhase.Running, $"Running on {request.Threads} thread(s)…", 0));
             string? resultJson = null;
             long hostPeak = 0;
+            var freeTextLines = 0;
+
+            // A test that prints in a loop must not flood the screen and the log file: pass on only the first lines.
+            void ReportOutput(string text)
+            {
+                var count = Interlocked.Increment(ref freeTextLines);
+                if (count <= MaxOutputLinesPerRun)
+                {
+                    progress?.Report(new RunProgress(RunPhase.Running, text));
+                }
+                else if (count == MaxOutputLinesPerRun + 1)
+                {
+                    progress?.Report(new RunProgress(RunPhase.Running,
+                        $"(the test printed more than {MaxOutputLinesPerRun} lines — further output of this run is not shown)"));
+                }
+            }
+
             var outcome = await ProcessRunner.RunAsync(
                 spec,
                 line =>
@@ -99,10 +119,10 @@ public sealed class BenchmarkRunner(ToolchainRegistry registry)
                     }
                     else if (line != "READY")
                     {
-                        progress?.Report(new RunProgress(RunPhase.Running, line));
+                        ReportOutput("output: " + line);
                     }
                 },
-                line => progress?.Report(new RunProgress(RunPhase.Running, "stderr: " + line)),
+                line => ReportOutput("stderr: " + line),
                 ct,
                 async (process, token) => hostPeak = await SamplePeakMemoryAsync(process, token).ConfigureAwait(false)).ConfigureAwait(false);
 

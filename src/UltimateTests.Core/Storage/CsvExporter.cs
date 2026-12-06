@@ -41,7 +41,10 @@ public static class CsvExporter
             return string.Empty;
         }
 
-        if (value[0] is '=' or '+' or '-' or '@' or '\t' or '\r')
+        // Spreadsheets ignore leading whitespace before a formula, so look at the first visible character too.
+        var firstVisible = value.TrimStart(' ', '\t', '\r', '\n', ' ').FirstOrDefault();
+        if (value[0] is '=' or '+' or '-' or '@' or '|' or '\t' or '\r' or '\n' ||
+            firstVisible is '=' or '+' or '-' or '@' or '|')
         {
             value = "'" + value;
         }

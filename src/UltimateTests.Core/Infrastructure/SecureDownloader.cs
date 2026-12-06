@@ -37,6 +37,30 @@ public sealed class SecureDownloader : IDisposable
         "nodejs.org",
     };
 
+    /// <summary>
+    /// Hosts that serve content for anyone (e.g. github.com): only these path prefixes are allowed there,
+    /// so a link to an arbitrary repository is refused even though the host itself is trusted.
+    /// </summary>
+    public static readonly IReadOnlyDictionary<string, string[]> AllowedPathPrefixes = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["github.com"] =
+        [
+            "/adoptium/",
+            "/mstorsjo/llvm-mingw/",
+            "/brechtsanders/winlibs_mingw/",
+            "/astral-sh/python-build-standalone/",
+        ],
+        ["api.github.com"] =
+        [
+            "/repos/mstorsjo/llvm-mingw/",
+            "/repos/brechtsanders/winlibs_mingw/",
+            "/repos/astral-sh/python-build-standalone/",
+        ],
+    };
+
+    /// <summary>No toolchain archive comes close to this; anything bigger is refused before it fills the disk.</summary>
+    public const long MaxDownloadBytes = 3L * 1024 * 1024 * 1024;
+
     private const int MaxRedirects = 5;
     private const long MaxTextBytes = 64L * 1024 * 1024;
 
@@ -65,6 +89,12 @@ public sealed class SecureDownloader : IDisposable
         if (!AllowedHosts.Contains(uri.IdnHost))
         {
             throw new SecurityException($"Host '{uri.IdnHost}' is not on the download allow-list.");
+        }
+
+        if (AllowedPathPrefixes.TryGetValue(uri.IdnHost, out var prefixes) &&
+            !prefixes.Any(prefix => uri.AbsolutePath.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+        {
+            throw new SecurityException($"'{uri}' is not one of the allowed projects on {uri.IdnHost}.");
         }
     }
 
@@ -109,6 +139,11 @@ public sealed class SecureDownloader : IDisposable
 
         using var response = await SendAsync(uri, ct).ConfigureAwait(false);
         var total = response.Content.Headers.ContentLength;
+        if (total > MaxDownloadBytes)
+        {
+            throw new InvalidDataException($"{uri} is {total / (1024 * 1024)} MB, larger than any toolchain should be. The download was refused.");
+        }
+
         using var hash = IncrementalHash.CreateHash(algorithm);
         try
         {
@@ -121,9 +156,14 @@ public sealed class SecureDownloader : IDisposable
                 int read;
                 while ((read = await source.ReadAsync(chunk, ct).ConfigureAwait(false)) > 0)
                 {
+                    received += read;
+                    if (received > MaxDownloadBytes || (total is { } expected && received > expected))
+                    {
+                        throw new InvalidDataException($"{uri} sent more data than announced or allowed. The download was discarded.");
+                    }
+
                     hash.AppendData(chunk, 0, read);
                     await target.WriteAsync(chunk.AsMemory(0, read), ct).ConfigureAwait(false);
-                    received += read;
                     if (received - lastReport >= 4 * 1024 * 1024)
                     {
                         lastReport = received;

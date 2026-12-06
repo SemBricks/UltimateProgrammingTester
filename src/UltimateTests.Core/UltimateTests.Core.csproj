@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <RootNamespace>UltimateTests.Core</RootNamespace>
+    <!-- Needed by the source-generated Windows Job Object interop (ChildProcessGuard). -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="UltimateTests.Core.Tests" />

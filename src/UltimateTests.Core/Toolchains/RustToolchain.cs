@@ -204,6 +204,7 @@ public sealed partial class RustToolchain(AppPaths paths, SecureDownloader downl
                     ["build", "--release", "--offline", "--color", "never", "--manifest-path", Path.Combine(work, "src", "Cargo.toml")],
                     toolchain, normalized, target);
 
+                GuardCargoConfig(log);
                 var outcome = await ProcessRunner.RunAsync(spec, log.Report, log.Report, ct).ConfigureAwait(false);
                 if (outcome.ExitCode != 0 || !File.Exists(binary))
                 {
@@ -255,6 +256,7 @@ public sealed partial class RustToolchain(AppPaths paths, SecureDownloader downl
                     args.AddRange(["-C", "llvm-args=-x86-asm-syntax=intel"]);
                 }
 
+                GuardCargoConfig(log);
                 var outcome = await ProcessRunner.RunAsync(CargoSpec(args, toolchain, normalized, target), log.Report, log.Report, ct).ConfigureAwait(false);
                 if (outcome.ExitCode != 0)
                 {
@@ -279,6 +281,54 @@ public sealed partial class RustToolchain(AppPaths paths, SecureDownloader downl
 
     /// <summary>Extracts one function from an LLVM .s file and drops assembler directives.</summary>
     internal static string? ExtractAsmFunction(IReadOnlyList<string> lines, string symbol) => AsmListing.ExtractFunction(lines, symbol);
+
+    /// <summary>
+    /// Cargo merges <c>.cargo/config.toml</c> from its working folder and every parent folder, up to the drive root,
+    /// and that cannot be switched off. A config file there can run any program during a build (rustc-wrapper, linker).
+    /// Files outside the user's own home folder (e.g. <c>C:\.cargo</c>, which any user on the PC can create) are refused;
+    /// the user's own file is allowed but reported, because it changes how the benchmark is built.
+    /// </summary>
+    private void GuardCargoConfig(IProgress<string> log)
+    {
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        foreach (var (file, foreign) in FindCargoConfigs(ToolchainRoot, CargoHome, home))
+        {
+            if (foreign)
+            {
+                throw new ToolchainException(
+                    $"Found a Cargo configuration file at {file}. Cargo would apply it to every Rust build, and it can make Cargo run other programs. " +
+                    "Because it is outside your own user folder, someone else may have placed it there. Remove it (or ask your administrator), then try again.");
+            }
+
+            log.Report($"Note: your own Cargo configuration {file} also applies to this build and may change the results.");
+        }
+    }
+
+    /// <summary>Cargo config files Cargo would load for <paramref name="workingDirectory"/>, flagged when outside <paramref name="userHome"/>.</summary>
+    internal static IEnumerable<(string File, bool Foreign)> FindCargoConfigs(string workingDirectory, string cargoHome, string userHome)
+    {
+        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        var homePrefix = string.IsNullOrEmpty(userHome) ? null : Path.TrimEndingDirectorySeparator(Path.GetFullPath(userHome)) + Path.DirectorySeparatorChar;
+        var privateHome = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cargoHome));
+        for (var dir = new DirectoryInfo(Path.GetFullPath(workingDirectory)); dir is not null; dir = dir.Parent)
+        {
+            var cargoDir = Path.Combine(dir.FullName, ".cargo");
+            if (string.Equals(Path.TrimEndingDirectorySeparator(cargoDir), privateHome, comparison))
+            {
+                continue;
+            }
+
+            foreach (var name in new[] { "config.toml", "config" })
+            {
+                var file = Path.Combine(cargoDir, name);
+                if (File.Exists(file))
+                {
+                    var insideHome = homePrefix is not null && (dir.FullName + Path.DirectorySeparatorChar).StartsWith(homePrefix, comparison);
+                    yield return (file, !insideHome);
+                }
+            }
+        }
+    }
 
     private ProcessSpec CargoSpec(List<string> args, string toolchain, IReadOnlyDictionary<string, string> normalized, string target)
     {

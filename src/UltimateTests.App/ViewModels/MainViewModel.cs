@@ -362,10 +362,10 @@ public sealed class MainViewModel : ViewModelBase
 
     private List<BenchmarkDefinition> LoadAllBenchmarks()
     {
-        var all = BenchmarkCatalog.Load(_paths.BenchmarksRoot).ToList();
+        var all = BenchmarkCatalog.Load(_paths.BenchmarksRoot, AppendLog).ToList();
         try
         {
-            all.AddRange(BenchmarkCatalog.Load(_customStore.TestsRoot).Where(b => b.Custom).OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase));
+            all.AddRange(BenchmarkCatalog.Load(_customStore.TestsRoot, AppendLog).Where(b => b.Custom).OrderBy(b => b.Name, StringComparer.CurrentCultureIgnoreCase));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
@@ -775,6 +775,9 @@ public sealed class MainViewModel : ViewModelBase
         }
     }
 
+    /// <summary>A day's log file never grows beyond this.</summary>
+    private const long MaxLogFileBytes = 50L * 1024 * 1024;
+
     /// <summary>Folder with one log file per day, so problems can be diagnosed after the fact.</summary>
     public string LogFolder => Path.Combine(_paths.DataRoot, "logs");
 
@@ -796,7 +799,19 @@ public sealed class MainViewModel : ViewModelBase
         try
         {
             Directory.CreateDirectory(LogFolder);
-            File.AppendAllLines(Path.Combine(LogFolder, $"app-{DateTime.Now:yyyy-MM-dd}.log"), lines);
+            var file = Path.Combine(LogFolder, $"app-{DateTime.Now:yyyy-MM-dd}.log");
+            var size = File.Exists(file) ? new FileInfo(file).Length : 0;
+            if (size >= MaxLogFileBytes)
+            {
+                return; // the cap note below was already written; never let a chatty test fill the disk
+            }
+
+            if (size + lines.Sum(l => (long)l.Length + 2) >= MaxLogFileBytes)
+            {
+                lines = [.. lines, $"{DateTime.Now:HH:mm:ss} (log file reached {MaxLogFileBytes / (1024 * 1024)} MB — nothing more is written to it today)"];
+            }
+
+            File.AppendAllLines(file, lines);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

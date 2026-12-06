@@ -15,12 +15,14 @@ using UltimateTests.Core.Toolchains;
 //   upt results [--csv <file>]
 //   upt custom new <name> | list | check <id> <language> <version> [--set k=v]... | delete <id>
 
+ChildProcessGuard.Install();
 var paths = AppPaths.CreateDefault();
 paths.EnsureCreated();
 using var downloader = new SecureDownloader();
 var registry = ToolchainRegistry.CreateDefault(paths, downloader);
 var customTests = new CustomTestStore(paths);
-var benchmarks = BenchmarkCatalog.Load(paths.BenchmarksRoot).Concat(BenchmarkCatalog.Load(customTests.TestsRoot)).ToList();
+var benchmarks = BenchmarkCatalog.Load(paths.BenchmarksRoot, Console.Error.WriteLine)
+    .Concat(BenchmarkCatalog.Load(customTests.TestsRoot, Console.Error.WriteLine)).ToList();
 var results = new JsonFileStore<RunResult>(paths.ResultsFile);
 
 using var cts = new CancellationTokenSource();
