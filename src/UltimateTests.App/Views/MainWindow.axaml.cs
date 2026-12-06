@@ -7,7 +7,16 @@ namespace UltimateTests.App.Views;
 
 public sealed partial class MainWindow : Window
 {
-    public MainWindow() => InitializeComponent();
+    public MainWindow()
+    {
+        InitializeComponent();
+        Title = $"Ultimate Programming Tester {AppVersion}";
+        VersionText.Text = "version " + AppVersion;
+    }
+
+    /// <summary>The product version (set from the release tag by the release pipeline).</summary>
+    public static string AppVersion =>
+        typeof(MainWindow).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : string.Empty;
 
     /// <summary>The only URL the app ever opens in the browser; fixed, never taken from data.</summary>
     private static readonly Uri Website = new("https://www.sembricks.com");

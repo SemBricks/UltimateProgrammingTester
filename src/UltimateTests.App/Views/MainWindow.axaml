@@ -91,6 +91,7 @@
             <Run Text="Sem" /><Run Text="Bricks" Foreground="#60A5FA" />
           </TextBlock>
           <TextBlock Text="www.sembricks.com" FontSize="11" Opacity="0.7" TextDecorations="Underline" />
+          <TextBlock x:Name="VersionText" FontSize="10" Opacity="0.5" />
         </StackPanel>
       </StackPanel>
     </Button>

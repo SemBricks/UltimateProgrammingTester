@@ -1,0 +1,195 @@
+name: Release
+
+# Push a tag like v1.0.0 to build, test, sign and package every platform. The result is a DRAFT release:
+# review it on GitHub and press "Publish". See docs/RELEASING.md.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - rid: win-x64
+            os: windows-latest
+          - rid: linux-x64
+            os: ubuntu-latest
+          - rid: linux-arm64
+            os: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    # The Azure sign-in trusts only this environment; restrict it to v* tags in the repository settings.
+    environment: release
+    permissions:
+      contents: read
+      id-token: write # only used to log in to Azure for code signing (OIDC, no stored password)
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+    steps:
+      # Actions are pinned to full commit SHAs (supply-chain safety).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Version from tag
+        id: version
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "Tag '$TAG' is not a version like v1.2.3 or v1.2.3-rc.1" >&2; exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        if: matrix.rid != 'linux-arm64' # arm64 is cross-built on an x64 runner
+        run: dotnet test --solution UltimateProgrammingTester.slnx -c Release
+
+      - name: Publish (self-contained)
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RID: ${{ matrix.rid }}
+        run: |
+          for project in src/UltimateTests.App src/UltimateTests.Cli; do
+            dotnet publish "$project" -c Release -r "$RID" --self-contained true -o "out/$RID" \
+              -p:Version="$VERSION" -p:ContinuousIntegrationBuild=true -p:DebugType=none -p:PublishSingleFile=false
+          done
+
+      # ---- Windows code signing (Azure Artifact Signing). Skipped until the repository variables are set.
+      - name: Azure login (for code signing)
+        if: matrix.rid == 'win-x64' && vars.SIGNING_ENDPOINT != ''
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+      - name: Sign Windows executables
+        if: matrix.rid == 'win-x64' && vars.SIGNING_ENDPOINT != ''
+        uses: azure/artifact-signing-action@c7ab2a863ab5f9a846ddb8265964877ef296ee82 # v2.0.0
+        with:
+          endpoint: ${{ vars.SIGNING_ENDPOINT }}
+          signing-account-name: ${{ vars.SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.SIGNING_PROFILE }}
+          files: |
+            ${{ github.workspace }}\out\win-x64\UltimateProgrammingTester.exe
+            ${{ github.workspace }}\out\win-x64\UltimateProgrammingTester.dll
+            ${{ github.workspace }}\out\win-x64\upt.exe
+            ${{ github.workspace }}\out\win-x64\upt.dll
+            ${{ github.workspace }}\out\win-x64\UltimateTests.Core.dll
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          description: Ultimate Programming Tester
+          description-url: https://www.sembricks.com
+          exclude-environment-credential: true
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+      - name: Verify signatures
+        if: matrix.rid == 'win-x64' && vars.SIGNING_ENDPOINT != ''
+        shell: pwsh
+        run: |
+          foreach ($file in 'UltimateProgrammingTester.exe', 'upt.exe') {
+            $sig = Get-AuthenticodeSignature "out/win-x64/$file"
+            if ($sig.Status -ne 'Valid') { throw "$file is not validly signed: $($sig.Status) $($sig.StatusMessage)" }
+            "$file signed by $($sig.SignerCertificate.Subject)"
+          }
+
+      - name: Package
+        shell: bash
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          RID: ${{ matrix.rid }}
+        run: |
+          name="UltimateProgrammingTester-$VERSION-$RID"
+          mkdir -p dist
+          cp README.md LICENSE* "out/$RID/" 2>/dev/null || true
+          if [[ "$RID" == win-* ]]; then
+            (cd "out/$RID" && 7z a -tzip -mx=9 "../../dist/$name.zip" . > /dev/null)
+          else
+            cp packaging/linux/* "out/$RID/"
+            chmod +x "out/$RID/UltimateProgrammingTester" "out/$RID/upt" "out/$RID/install-desktop-entry.sh"
+            tar -C "out/$RID" --owner=0 --group=0 -czf "dist/$name.tar.gz" .
+          fi
+          ls -l dist
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: package-${{ matrix.rid }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write     # create the (draft) release
+      id-token: write     # sign the build provenance
+      attestations: write # store the build provenance
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: package-*
+          path: dist
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: dist
+        run: sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - name: Build provenance (proves the files were built here, from this tag)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/*
+
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          SIGNED: ${{ vars.SIGNING_ENDPOINT != '' }}
+        run: |
+          {
+            echo "## Downloads"
+            echo
+            echo "- **Windows**: \`UltimateProgrammingTester-*-win-x64.zip\` — unzip anywhere and start \`UltimateProgrammingTester.exe\`."
+            echo "- **Linux**: \`UltimateProgrammingTester-*-linux-x64.tar.gz\` (or \`linux-arm64\`) — extract, then run \`./UltimateProgrammingTester\`;"
+            echo "  \`./install-desktop-entry.sh\` adds it to your application menu."
+            echo "- The command-line version \`upt\` is included in every package."
+            echo
+            if [ "$SIGNED" = "true" ]; then
+              echo "The Windows programs are code-signed by SemBricks."
+            else
+              echo "> Note: the Windows programs in this release are not code-signed."
+            fi
+            echo
+            echo "## Verify your download"
+            echo
+            echo "\`\`\`"
+            echo "sha256sum -c SHA256SUMS.txt --ignore-missing"
+            echo "gh attestation verify <file> --repo $REPO"
+            echo "\`\`\`"
+          } > notes.md
+          gh release create "$TAG" dist/* --repo "$REPO" --draft --verify-tag \
+            --title "Ultimate Programming Tester ${TAG#v}" --notes-file notes.md --generate-notes

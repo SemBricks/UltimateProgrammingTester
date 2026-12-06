@@ -76,7 +76,7 @@ public sealed class SecureDownloader : IDisposable
             PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         };
         _http = new HttpClient(handler) { Timeout = Timeout.InfiniteTimeSpan };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("UltimateProgrammingTester/0.1");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd("UltimateProgrammingTester/" + (typeof(SecureDownloader).Assembly.GetName().Version?.ToString(3) ?? "1"));
     }
 
     public static void EnsureAllowed(Uri uri)

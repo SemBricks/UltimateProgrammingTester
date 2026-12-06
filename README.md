@@ -27,6 +27,9 @@ Currently supported: **C# (.NET 6 – 11)**, **Rust (1.70 – latest, beta, nigh
 - **Reports per test cycle** – every click on Run produces a report: plain-language findings (winner, multi-threading
   scaling, strategy differences, memory, leaks), winner tiles and a bar chart per metric. Choose what matters most
   (time, total time, CPU time, peak memory, leaks, allocations) and the whole report re-ranks; filter by strategy.
+  Results that are impossibly fast (the compiler skipped the work) are flagged "work skipped" and explained.
+- **Report export** – save a report exactly as shown as a **PDF** (A4, ready to print or send) or as a **single-file
+  HTML page** (no scripts, no internet needed, opens in any browser).
 - **Code view** – two panes side by side: the source of each strategy, its measured performance, and the machine code
   the compiler produced (C#: JIT disassembly, Rust: LLVM assembly, Go: compiler assembly, Java: bytecode + JIT events).
 - **Custom tests** – create your own test: write one `work(n, thread, threads)` function per language in a
@@ -110,7 +113,13 @@ upt run count-loop rust stable --threads multi --param x=1000 --set opt=2 --set 
 upt results --csv results.csv
 ```
 
-## Packaging for customers
+## Releases
+
+Push a tag like `v1.0.0`: the Release workflow tests, builds, signs (Windows) and packages every platform and creates
+a draft GitHub release with checksums and build provenance. See [docs/RELEASING.md](docs/RELEASING.md), including the
+one-time code-signing setup.
+
+Local builds without a release:
 
 ```bash
 scripts/publish.sh            # or scripts\publish.ps1 on Windows
@@ -155,14 +164,22 @@ Override with the `UPT_DATA_DIR` environment variable. Contains `runtimes/`, `wo
   metadata, `rustup-init` against its published SHA-256 (rustup verifies all components it installs), JDKs against
   the SHA-256 from the Adoptium API, Go against the SHA-256 from go.dev, C/C++ compilers against GitHub's published
   SHA-256 asset digest, Node.js against its SHASUMS256.txt.
+- GitHub downloads are limited to the exact projects used (Adoptium, llvm-mingw, WinLibs, python-build-standalone);
+  downloads and unpacked archives have size limits.
 - Archive extraction rejects path-traversal entries; deletes are restricted to the app's own data folder.
 - Child processes are started without a shell (argument lists, no string concatenation), user input (versions,
   parameters, settings) is validated against strict allow-lists, and environment variables that could inject code
   or change behaviour (`DOTNET_STARTUP_HOOKS`, profilers, `RUSTC_WRAPPER`, `RUSTFLAGS`, …) are stripped.
-- Benchmark builds are isolated from the user's NuGet/Cargo configuration and from any parent `Directory.Build.*`.
+- Benchmark builds are isolated from the user's NuGet/Cargo configuration and from any parent `Directory.Build.*`,
+  `Directory.Packages.props` or `global.json`; a Cargo config file outside the user's own folder (e.g. `C:\.cargo`)
+  stops Rust builds with a clear message.
+- Test processes never outlive the app (Windows Job Object; SIGTERM/SIGHUP handling on Linux); test output is
+  capped so a chatty test cannot flood memory or the log.
 - The app never requests elevation; data folders are created user-private on Unix.
 - NuGet: central package management, package source mapping (nuget.org only), audit of direct + transitive packages
-  with vulnerabilities failing the build. CI actions are pinned to commit SHAs; Dependabot keeps everything current.
+  with vulnerabilities failing the build, lock files (locked restore in CI). CI actions are pinned to commit SHAs;
+  Dependabot keeps everything current. Releases are code-signed (Windows) and come with checksums and GitHub
+  build provenance.
 
 ## Project layout
 
