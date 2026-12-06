@@ -27,7 +27,8 @@ Pre-releases work too: `v1.1.0-rc.1`.
 Every package also contains the command-line version `upt`. Nothing else needs to be installed:
 the .NET runtime is included and language toolchains are downloaded by the app itself.
 
-Users can verify a download:
+Users can verify a download (the `gh attestation` check is available once the repository is public —
+GitHub does not offer build provenance for private repositories on this plan, so the workflow skips it until then):
 ```bash
 sha256sum -c SHA256SUMS.txt --ignore-missing
 gh attestation verify UltimateProgrammingTester-1.0.0-win-x64.zip --repo SemBricks/UltimateProgrammingTester
