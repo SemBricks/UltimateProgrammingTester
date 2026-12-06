@@ -9,7 +9,10 @@
     <DataTemplate x:Key="BarRowTemplate" x:DataType="vm:BarRowViewModel">
       <Grid ColumnDefinitions="2*,3*,110" Margin="0,3" ToolTip.Tip="{Binding Tooltip}">
         <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-          <TextBlock Text="🏆" IsVisible="{Binding IsBest}" />
+          <!-- Drawn trophy instead of the 🏆 emoji: emoji fonts are missing on many Linux systems (it showed as an empty box). -->
+          <Path IsVisible="{Binding IsBest}" Width="15" Height="15" Stretch="Uniform" VerticalAlignment="Center" Fill="#E8B007"
+                ToolTip.Tip="Best result"
+                Data="M4,1.5 H12 V5.6 C12,8.3 10.3,10 8.75,10.4 V12.2 H10.6 V14.5 H5.4 V12.2 H7.25 V10.4 C5.7,10 4,8.3 4,5.6 Z M3.4,2.6 H4 V4 H3.5 C3.15,4 3,4.25 3,4.7 C3,6 3.7,7.1 4.75,7.6 L4.3,8.7 C2.7,8 1.7,6.5 1.7,4.7 C1.7,3.4 2.35,2.6 3.4,2.6 Z M12.6,2.6 H12 V4 H12.5 C12.85,4 13,4.25 13,4.7 C13,6 12.3,7.1 11.25,7.6 L11.7,8.7 C13.3,8 14.3,6.5 14.3,4.7 C14.3,3.4 13.65,2.6 12.6,2.6 Z" />
           <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" FontWeight="{Binding IsBest, Converter={x:Static vm:Converters.BoolToBold}}" />
         </StackPanel>
         <Grid Grid.Column="1" Margin="10,0">

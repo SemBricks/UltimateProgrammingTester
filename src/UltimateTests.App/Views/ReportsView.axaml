@@ -35,7 +35,17 @@
 
       <ScrollViewer IsVisible="{Binding HasSelection}">
         <StackPanel Margin="10,4,16,16" Spacing="12">
-          <!-- Header -->
+          <!-- Header with export -->
+          <DockPanel>
+          <StackPanel DockPanel.Dock="Right" Spacing="4" HorizontalAlignment="Right" VerticalAlignment="Top">
+            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+              <Button Content="Export as PDF…" Click="OnExportPdfClick" />
+              <Button Content="Export as HTML…" Click="OnExportHtmlClick" />
+              <views:HelpIcon Text="Saves this report exactly as shown here — ranked by your choice below and filtered by the selected strategy — with findings, winners, every graph and the table of runs. The HTML version is one single file (no internet needed, no scripts) that opens in any browser; the PDF is ready to print or send." />
+            </StackPanel>
+            <TextBlock Classes="hint" Text="{Binding ExportStatus}" IsVisible="{Binding HasExportStatus}" HorizontalAlignment="Right"
+                       MaxWidth="360" TextAlignment="Right" />
+          </StackPanel>
           <StackPanel Spacing="2">
             <TextBlock Classes="h1" Text="{Binding SelectedCycle.Title, FallbackValue=''}" />
             <TextBlock Classes="hint" Text="{Binding SelectedCycle.Subtitle, FallbackValue=''}" />
@@ -48,6 +58,7 @@
               <Run Text="{Binding SelectedCycle.Machine, FallbackValue='unknown'}" />
             </TextBlock>
           </StackPanel>
+          </DockPanel>
 
           <!-- What matters most -->
           <Border Classes="card">

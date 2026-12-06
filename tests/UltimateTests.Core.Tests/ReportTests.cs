@@ -199,3 +199,40 @@ public sealed class TrackingOffTests
         Assert.Contains(memory, i => i.StartsWith("Allocation tracking was switched off", StringComparison.Ordinal));
     }
 }
+
+public sealed class HtmlExportTests
+{
+    private static ReportDocument Doc(string evil) => new(
+        "Count <b>" + evil,
+        ["Machine: " + evil],
+        "Speed",
+        [new InsightSection("⚠ Work skipped", [evil])],
+        [new ReportTile("Fastest", evil, "Time: 1 s", "red;background:url(x)")],
+        [new ReportChart("Speed", "Lower is better.", true,
+            [new ReportBar(evil, "1 s", 150, "#E5703A", "best", null, true, null),
+             new ReportBar("Rust · plain ⚠ work skipped", "1 µs", 0.1, "#E5703A", "work skipped", null, false, "⚠ Work skipped — numbers\n\nWhy.")],
+            "note")],
+        new ReportTable(["Configuration"], [[evil]]),
+        "footer");
+
+    [Fact]
+    public void HtmlIsSelfContainedAndEscapesEverything()
+    {
+        const string evil = "<script>alert(1)</script>\"onmouseover=\"x";
+        var html = HtmlReportWriter.Write(Doc(evil), [1, 2, 3]);
+
+        Assert.DoesNotContain("<script", html, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("<b>", html, StringComparison.Ordinal);
+        Assert.Contains("&lt;script&gt;", html, StringComparison.Ordinal);
+        Assert.Contains("Content-Security-Policy", html, StringComparison.Ordinal);
+        Assert.Contains("default-src 'none'", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("http://", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("https://", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("url(x)", html, StringComparison.Ordinal);       // invalid colour replaced
+        Assert.Contains("border-left-color:#8A8A8A", html, StringComparison.Ordinal);
+        Assert.Contains("width:100%", html, StringComparison.Ordinal);         // bar length clamped
+        Assert.Contains("data:image/png;base64,AQID", html, StringComparison.Ordinal);
+        Assert.Contains("Why is this marked", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("plain ⚠ work skipped</td>", html, StringComparison.Ordinal);
+    }
+}

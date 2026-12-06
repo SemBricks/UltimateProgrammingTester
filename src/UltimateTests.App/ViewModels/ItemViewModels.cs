@@ -8,17 +8,20 @@ namespace UltimateTests.App.ViewModels;
 /// <summary>Consistent colour per language across all charts.</summary>
 public static class LanguageColors
 {
-    public static IBrush For(string languageId) => languageId switch
+    public static string Hex(string languageId) => languageId switch
     {
-        "csharp" => new SolidColorBrush(Color.Parse("#A179DC")),
-        "rust" => new SolidColorBrush(Color.Parse("#E5703A")),
-        "java" => new SolidColorBrush(Color.Parse("#4E8CC2")),
-        "go" => new SolidColorBrush(Color.Parse("#00ADD8")),
-        "c" => new SolidColorBrush(Color.Parse("#7D8C9E")),
-        "cpp" => new SolidColorBrush(Color.Parse("#F34B7D")),
-        "node" => new SolidColorBrush(Color.Parse("#5FA04E")),
-        _ => new SolidColorBrush(Color.Parse("#8A8A8A")),
+        "csharp" => "#A179DC",
+        "rust" => "#E5703A",
+        "java" => "#4E8CC2",
+        "go" => "#00ADD8",
+        "c" => "#7D8C9E",
+        "cpp" => "#F34B7D",
+        "node" => "#5FA04E",
+        "python" => "#D9A400",
+        _ => "#8A8A8A",
     };
+
+    public static IBrush For(string languageId) => new SolidColorBrush(Color.Parse(Hex(languageId)));
 }
 
 public sealed class OptionToggleViewModel(string name, string? description, bool isChecked, Action changed) : ViewModelBase
@@ -276,15 +279,16 @@ public sealed class ResultRowViewModel(RunResult result)
 }
 
 /// <summary>One bar in a chart.</summary>
-public sealed class BarRowViewModel(string label, string valueText, double barValue, IBrush brush, string relative, string? range, bool isBest, string? help = null)
+public sealed class BarRowViewModel(string label, string valueText, double barValue, string color, string relative, string? range, bool isBest, string? help = null)
 {
+    public string Color { get; } = color;
     /// <summary>Explanation behind the "?" (e.g. why a result is marked "work skipped").</summary>
     public string? Help { get; } = help;
     public bool IsSkipped => !string.IsNullOrEmpty(Help);
     public string Label { get; } = label;
     public string ValueText { get; } = valueText;
     public double BarValue { get; } = barValue;
-    public IBrush Brush { get; } = brush;
+    public IBrush Brush { get; } = new SolidColorBrush(Avalonia.Media.Color.Parse(color));
     public string Relative { get; } = relative;
     public string? Range { get; } = range;
     public bool HasRange => !string.IsNullOrEmpty(Range);
@@ -298,6 +302,9 @@ public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewMo
     /// <summary>Short warning when some bars are not real results (work skipped by the compiler).</summary>
     public string? SkippedNote { get; } = skippedNote;
     public bool HasSkippedNote => !string.IsNullOrEmpty(SkippedNote);
+
+    /// <summary>The note for exported reports (there is nothing to hover in a file).</summary>
+    public string? ExportNote => SkippedNote?.Replace("hover the ? next to \"work skipped\" for why.", "see the warning under Findings for why.", StringComparison.Ordinal);
     public MetricInfo Metric { get; } = metric;
     public string Title => Metric.Title;
     public string Explanation => Metric.Explanation;
@@ -317,6 +324,9 @@ public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewMo
         var bestGroup = ranked.FirstOrDefault(g => !g.WorkSkipped) ?? ranked[0];
         var best = bestGroup.Median(metric)!.Value;
         var max = Math.Max(ranked.Max(g => Math.Max(0, g.Median(metric)!.Value)), 1e-9);
+        // When every real result is identical (e.g. no garbage collections at all) nobody wins.
+        var real = ranked.Where(g => !g.WorkSkipped).Select(g => g.Median(metric)!.Value).ToList();
+        var allEqual = real.Count > 1 && real.Max() - real.Min() <= Math.Abs(real.Max()) * 1e-9;
         var rows = ranked.Select((g, index) =>
         {
             var value = g.Median(metric)!.Value;
@@ -324,6 +334,10 @@ public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewMo
             if (g.WorkSkipped)
             {
                 relative = "work skipped";
+            }
+            else if (allEqual)
+            {
+                relative = "same for all";
             }
             else if (g == bestGroup)
             {
@@ -341,8 +355,8 @@ public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewMo
             var range = g.Range(metric) is { } r
                 ? $"±{g.Variation(metric) ?? 0:P0} over {g.SucceededCount} runs ({metric.Format(r.Min)} – {metric.Format(r.Max)})"
                 : null;
-            return new BarRowViewModel(g.Label, metric.Format(value), Math.Max(0, value) / max * 100, LanguageColors.For(g.Language), relative, range,
-                g == bestGroup && !g.WorkSkipped, g.SkippedExplanation);
+            return new BarRowViewModel(g.Label, metric.Format(value), Math.Max(0, value) / max * 100, LanguageColors.Hex(g.Language), relative, range,
+                g == bestGroup && !g.WorkSkipped && !allEqual, g.SkippedExplanation);
         }).ToList();
         var skipped = ranked.Where(g => g.WorkSkipped).Select(g => g.Label.Replace(" ⚠ work skipped", string.Empty, StringComparison.Ordinal)).ToList();
         var note = skipped.Count == 0
@@ -354,12 +368,13 @@ public sealed class ChartViewModel(MetricInfo metric, IReadOnlyList<BarRowViewMo
 }
 
 /// <summary>"Winner" tile at the top of a report.</summary>
-public sealed class WinnerCardViewModel(string title, string winner, string value, IBrush brush)
+public sealed class WinnerCardViewModel(string title, string winner, string value, string color)
 {
+    public string Color { get; } = color;
+    public IBrush Brush { get; } = new SolidColorBrush(Avalonia.Media.Color.Parse(color));
     public string Title { get; } = title;
     public string Winner { get; } = winner;
     public string Value { get; } = value;
-    public IBrush Brush { get; } = brush;
 }
 
 public static class CollectionExtensions

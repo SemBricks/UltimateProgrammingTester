@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.Text;
 using UltimateTests.Core.Model;
 using UltimateTests.Core.Reporting;
@@ -52,6 +53,23 @@ public sealed class ReportsViewModel : ViewModelBase
     public ObservableCollection<ChartViewModel> Charts { get; } = [];
     public ObservableCollection<ResultRowViewModel> Runs { get; } = [];
     public RelayCommand DeleteCycleCommand { get; }
+
+    private string _exportStatus = string.Empty;
+
+    /// <summary>Result of the last export ("Saved …" or what went wrong).</summary>
+    public string ExportStatus
+    {
+        get => _exportStatus;
+        set
+        {
+            if (SetField(ref _exportStatus, value))
+            {
+                OnPropertyChanged(nameof(HasExportStatus));
+            }
+        }
+    }
+
+    public bool HasExportStatus => !string.IsNullOrEmpty(ExportStatus);
 
     public bool HasCycles => Cycles.Count > 0;
     public bool HasSelection => SelectedCycle is not null;
@@ -107,6 +125,59 @@ public sealed class ReportsViewModel : ViewModelBase
         CsvExporter.Write(writer, SelectedCycle.Runs);
     }
 
+    /// <summary>The selected report exactly as shown (ranking, strategy filter), ready for the HTML/PDF export.</summary>
+    public ReportDocument? BuildDocument()
+    {
+        if (SelectedCycle is not { } cycle)
+        {
+            return null;
+        }
+
+        var header = new List<string> { cycle.Subtitle, "Parameters: " + cycle.ParametersText, "Machine: " + (cycle.Machine ?? "unknown") };
+        if (SelectedStrategy != AllStrategies)
+        {
+            header.Add("Strategy shown: " + SelectedStrategy);
+        }
+
+        var findings = Insights.Select(section => section with
+        {
+            Items = section.Items.Select(item => item.Replace(
+                "Hover the ? next to it in the graphs for the numbers of each run.",
+                "The numbers of each run are listed under the graphs.",
+                StringComparison.Ordinal)).ToList(),
+        }).ToList();
+
+        var charts = Charts.Select(c => new ReportChart(
+            c.Title,
+            c.Explanation,
+            c.IsPrimary,
+            c.Rows.Select(r => new ReportBar(r.Label, r.ValueText, r.BarValue, r.Color, r.Relative, r.Range, r.IsBest, r.Help)).ToList(),
+            c.IsPrimary ? c.ExportNote : null)).ToList();
+
+        string Ms(double? v) => v is { } x ? Metrics.FormatMs(x) : "–";
+        string Bytes(double? v) => v is { } x ? Metrics.FormatBytes(x) : "–";
+        var table = new ReportTable(
+            ["Configuration", "Strategy", "Threads", "Status", "Time", "Total time", "CPU time", "Peak memory", "Leaked", "Allocated", "GC runs", "GC pause", "Runtime"],
+            Runs.Select(r => (IReadOnlyList<string>)
+            [
+                r.Configuration, r.Strategy ?? "–", r.Threads.ToString(CultureInfo.CurrentCulture), r.Status,
+                Ms(r.ElapsedMs), Ms(r.ProcessWallMs), Ms(r.CpuTimeMs), Bytes(r.Result.PeakMemoryBytes ?? r.Result.HostPeakMemoryBytes),
+                Bytes(r.LeakedBytes), Bytes(r.AllocatedBytes), r.GcCount?.ToString("N0", CultureInfo.CurrentCulture) ?? "–", Ms(r.GcPauseMs),
+                r.Runtime ?? r.Error ?? string.Empty,
+            ]).ToList());
+
+        var version = typeof(ReportsViewModel).Assembly.GetName().Version?.ToString(3) ?? "?";
+        return new ReportDocument(
+            cycle.Title,
+            header,
+            SelectedMetric.Title,
+            findings,
+            Winners.Select(w => new ReportTile(w.Title, w.Winner, w.Value, w.Color)).ToList(),
+            charts,
+            table,
+            $"Created {DateTime.Now:yyyy-MM-dd HH:mm} with Ultimate Programming Tester {version} by SemBricks · www.sembricks.com");
+    }
+
     private void Rebuild()
     {
         var report = SelectedCycle?.WithStrategy(SelectedStrategy == AllStrategies ? null : SelectedStrategy);
@@ -131,7 +202,7 @@ public sealed class ReportsViewModel : ViewModelBase
                 char.ToUpperInvariant(x.Metric.BestWord[0]) + x.Metric.BestWord[1..],
                 x.Best!.Label,
                 $"{x.Metric.ShortTitle}: {x.Metric.Format(x.Best.Median(x.Metric)!.Value)}",
-                LanguageColors.For(x.Best.Language))));
+                LanguageColors.Hex(x.Best.Language))));
 
         Charts.ReplaceAll(new[] { SelectedMetric }.Concat(Metrics.All.Where(m => m != SelectedMetric))
             .Select(m => ChartViewModel.Build(report, m, m == SelectedMetric))
