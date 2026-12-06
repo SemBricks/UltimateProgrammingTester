@@ -185,7 +185,9 @@ jobs:
             if [ "$SIGNED" = "true" ]; then
               echo "The Windows programs are code-signed by SemBricks."
             else
-              echo "> Note: the Windows programs in this release are not code-signed."
+              echo "> **Windows:** the programs are not code-signed, so Windows SmartScreen may say *\"Windows protected your PC\"*"
+              echo "> the first time. Click **More info → Run anyway**. You can check that your download is genuine with the"
+              echo "> checksums below (PowerShell: \`Get-FileHash <file>\`, compare with SHA256SUMS.txt)."
             fi
             echo
             echo "## Verify your download"

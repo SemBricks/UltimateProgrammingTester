@@ -34,7 +34,17 @@ sha256sum -c SHA256SUMS.txt --ignore-missing
 gh attestation verify UltimateProgrammingTester-1.0.0-win-x64.zip --repo SemBricks/UltimateProgrammingTester
 ```
 
-## Code signing (Windows) — one-time setup
+## Code signing (Windows) — optional
+
+Releases are currently **unsigned** (no paid signing service). Windows SmartScreen then shows
+"Windows protected your PC" on first start; users click *More info → Run anyway*. The release notes explain
+this and how to check the checksum. Free alternatives if this becomes a problem: publishing through the
+Microsoft Store (the Store signs the app; individual developer accounts are free) or, if the project is ever
+open-sourced, the free SignPath Foundation programme.
+
+The pipeline already supports paid signing; it switches on by itself when the variables below are set.
+
+### Setting up Azure Artifact Signing
 
 Without a signature Windows SmartScreen shows "Unknown publisher" warnings. Signing uses
 **Azure Artifact Signing** (formerly *Trusted Signing*): Microsoft keeps the signing key in its own
