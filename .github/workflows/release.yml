@@ -123,7 +123,8 @@ jobs:
         run: |
           name="UltimateProgrammingTester-$VERSION-$RID"
           mkdir -p dist
-          cp README.md LICENSE* "out/$RID/" 2>/dev/null || true
+          cp README.md "out/$RID/"
+          test -f "out/$RID/LICENSE.txt" && test -f "out/$RID/THIRD-PARTY-NOTICES.txt" # shipped via the project files
           if [[ "$RID" == win-* ]]; then
             (cd "out/$RID" && 7z a -tzip -mx=9 "../../dist/$name.zip" . > /dev/null)
           else

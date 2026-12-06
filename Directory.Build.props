@@ -20,7 +20,8 @@
     <WarningsAsErrors>$(WarningsAsErrors);NU1901;NU1902;NU1903;NU1904;nullable</WarningsAsErrors>
 
     <Product>Ultimate Programming Tester</Product>
-    <Company>SemBricks</Company>
+    <Company>SemBricks B.V.</Company>
+    <Copyright>Copyright © 2026 SemBricks B.V. Licensed under the EUPL-1.2.</Copyright>
     <Version>0.1.0</Version>
   </PropertyGroup>
 </Project>

@@ -11,7 +11,10 @@ public sealed partial class MainWindow : Window
     {
         InitializeComponent();
         Title = $"Ultimate Programming Tester {AppVersion}";
-        VersionText.Text = "version " + AppVersion;
+        VersionText.Text = $"version {AppVersion} · EUPL-1.2";
+        ToolTip.SetTip(VersionText,
+            "© 2026 SemBricks B.V. — free software under the European Union Public Licence v. 1.2.\n" +
+            "The licence text (LICENSE.txt) and the licences of the components used (THIRD-PARTY-NOTICES.txt) are in the program folder.");
     }
 
     /// <summary>The product version (set from the release tag by the release pipeline).</summary>

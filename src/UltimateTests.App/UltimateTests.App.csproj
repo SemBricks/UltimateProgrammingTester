@@ -24,4 +24,9 @@
   <ItemGroup>
     <ProjectReference Include="..\UltimateTests.Core\UltimateTests.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Licence and third-party notices ship with every build and package. -->
+    <None Include="..\..\LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="..\..\THIRD-PARTY-NOTICES.txt" Link="THIRD-PARTY-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

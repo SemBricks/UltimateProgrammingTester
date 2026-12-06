@@ -198,3 +198,13 @@ Create `benchmarks/<id>/benchmark.json` plus one sub-project per language that f
 
 ### Adding a language
 Implement `IToolchain` (see `DotNetToolchain` / `RustToolchain`) and register it in `ToolchainRegistry`.
+
+## License
+
+Copyright © 2026 SemBricks B.V.
+
+Ultimate Programming Tester is licensed under the **European Union Public Licence v. 1.2 (EUPL-1.2)** — see
+[LICENSE](LICENSE). The EUPL is available in all official EU languages, including
+[Dutch](https://interoperable-europe.ec.europa.eu/collection/eupl/eupl-text-eupl-12); all language versions are equally
+valid. Third-party components and their licences are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+"SemBricks" and the SemBricks logo are not covered by the licence.
