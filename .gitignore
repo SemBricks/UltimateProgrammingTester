@@ -25,3 +25,6 @@ appsettings.*.local.json
 
 # Local tooling
 .claude/
+
+# Raw screenshots (may show personal paths) — the cleaned copies live in docs/images
+/screenshots/

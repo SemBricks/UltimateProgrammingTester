@@ -1,11 +1,98 @@
+<div align="center">
+
+<img src="src/UltimateTests.App/Assets/logo.png" width="96" alt="Logo">
+
 # Ultimate Programming Tester
 
-A desktop app (Windows + Linux) that measures how fast and how memory-efficient programming languages are,
-by running the **same test** in each language, on **selectable runtime versions** and **settings**.
+**Run the same test in every language, on any runtime version, and see who wins — and why.**
 
-Currently supported: **C# (.NET 6 – 11)**, **Rust (1.70 – latest, beta, nightly)**, **Java (Eclipse Temurin 11 – latest)**,
-**Go (1.18 – latest)**, **C and C++** (Clang via llvm-mingw and GCC via WinLibs on Windows; system gcc/clang on Linux/macOS)
-**Node.js (18 – latest)** and **Python (3.11 – latest, incl. the free-threaded no-GIL builds)**.
+[![CI](https://github.com/SemBricks/UltimateProgrammingTester/actions/workflows/ci.yml/badge.svg)](https://github.com/SemBricks/UltimateProgrammingTester/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/SemBricks/UltimateProgrammingTester?label=download)](https://github.com/SemBricks/UltimateProgrammingTester/releases/latest)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-informational)](#download)
+[![License: EUPL-1.2](https://img.shields.io/badge/license-EUPL--1.2-blue)](LICENSE)
+
+![C#](https://img.shields.io/badge/C%23-A179DC?logo=dotnet&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-E5703A?logo=rust&logoColor=white)
+![Java](https://img.shields.io/badge/Java-4E8CC2?logo=openjdk&logoColor=white)
+![Go](https://img.shields.io/badge/Go-00ADD8?logo=go&logoColor=white)
+![C](https://img.shields.io/badge/C-7D8C9E?logo=c&logoColor=white)
+![C++](https://img.shields.io/badge/C%2B%2B-F34B7D?logo=cplusplus&logoColor=white)
+![Node.js](https://img.shields.io/badge/Node.js-5FA04E?logo=nodedotjs&logoColor=white)
+![Python](https://img.shields.io/badge/Python-D9A400?logo=python&logoColor=white)
+
+<img src="docs/images/report-speed.png" alt="Report: speed of every language and strategy, best first" width="900">
+
+</div>
+
+A desktop app for **Windows and Linux** that measures how fast and how memory-efficient programming languages are.
+It runs the **same test** in each language, on the **runtime versions** and **settings** you pick, and explains the
+result in plain language. Every runtime is downloaded, checksum-verified and kept in the app's own folder — nothing
+to install, no admin rights needed.
+
+**Languages:** C# (.NET 6 – 11) · Rust (1.70 – latest, beta, nightly) · Java (Eclipse Temurin 11 – latest) ·
+Go (1.18 – latest) · C and C++ (Clang and GCC) · Node.js (18 – latest) · Python (3.11 – latest, incl. free-threaded
+no-GIL builds).
+
+## Download
+
+Get the latest version from **[Releases](https://github.com/SemBricks/UltimateProgrammingTester/releases/latest)**:
+
+| System | File | Start |
+|---|---|---|
+| Windows 10/11 (x64) | `UltimateProgrammingTester-<version>-win-x64.zip` | unzip anywhere, run `UltimateProgrammingTester.exe` |
+| Linux (x64) | `UltimateProgrammingTester-<version>-linux-x64.tar.gz` | extract, run `./UltimateProgrammingTester` (`./install-desktop-entry.sh` adds a menu entry) |
+| Linux (ARM64) | `UltimateProgrammingTester-<version>-linux-arm64.tar.gz` | same as above |
+
+No .NET installation is needed. The command-line version `upt` is in every package. The Windows build is not
+code-signed: if SmartScreen says *"Windows protected your PC"*, click **More info → Run anyway** (check the file
+against `SHA256SUMS.txt` first if you like).
+
+## A quick tour
+
+### 1 · Pick a test, languages, versions and settings
+Every language/version/settings combination is a card you can edit, duplicate and compare — e.g. .NET 8 vs .NET 10,
+Rust with and without LTO, Java G1 vs ZGC. Run single-threaded, multi-threaded, or both.
+
+<img src="docs/images/run.png" alt="Run tab: test, strategies, threads and a card per language" width="900">
+
+### 2 · Get a report in plain language
+Each test cycle gets its own report: what won and by how much, how strategies compare, which runtime used the most
+memory and why, whether anything leaked, and how stable the numbers are. Winner tiles show the best result per metric.
+
+<img src="docs/images/report-findings.png" alt="Report findings and winner tiles" width="900">
+
+### 3 · Compare every metric
+Speed, total time incl. start-up, CPU time, peak memory, leaks, allocations, GC pauses and GC runs — each as a chart.
+Pick what matters most and the whole report re-ranks. Export any report as **PDF** or a **single-file HTML** page.
+
+<table>
+  <tr>
+    <td><img src="docs/images/report-memory.png" alt="Peak memory and memory leaks per language"></td>
+    <td><img src="docs/images/report-gc.png" alt="Allocations, garbage-collector pauses and collections"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Peak memory and leaks</sub></td>
+    <td align="center"><sub>Allocations and garbage collection</sub></td>
+  </tr>
+</table>
+
+### 4 · See the code — and what the CPU actually runs
+Two panes side by side: the source of each implementation, its measured performance, and the machine code the
+compiler produced (C# JIT disassembly, Rust LLVM assembly, Go assembly, Java bytecode + JIT events).
+
+<img src="docs/images/code.png" alt="Code tab: C# and Go source side by side with their measurements" width="900">
+
+### 5 · Test your own code
+Write one `work(n, thread, threads)` function per language in a highlighted editor, check it with one click (errors
+point at your own lines), and run it like a built-in test. The app checks that every language returns the same result.
+
+<img src="docs/images/custom-tests.png" alt="Custom tests: code editor with an example per language" width="900">
+
+### 6 · Any runtime version, installed for you
+Runtimes come only from the official vendors, are verified against their published checksums and live in the app's
+own data folder. Install or remove versions with one click.
+
+<img src="docs/images/runtimes.png" alt="Runtimes tab: .NET and Rust versions to install or remove" width="900">
 
 ## Features
 
@@ -115,9 +202,9 @@ upt results --csv results.csv
 
 ## Releases
 
-Push a tag like `v1.0.0`: the Release workflow tests, builds, signs (Windows) and packages every platform and creates
-a draft GitHub release with checksums and build provenance. See [docs/RELEASING.md](docs/RELEASING.md), including the
-one-time code-signing setup.
+Push a tag like `v1.0.0`: the Release workflow tests, builds and packages every platform and creates a draft GitHub
+release with checksums and build provenance. Windows code signing is optional and switches on once configured. See
+[docs/RELEASING.md](docs/RELEASING.md).
 
 Local builds without a release:
 
@@ -178,8 +265,8 @@ Override with the `UPT_DATA_DIR` environment variable. Contains `runtimes/`, `wo
 - The app never requests elevation; data folders are created user-private on Unix.
 - NuGet: central package management, package source mapping (nuget.org only), audit of direct + transitive packages
   with vulnerabilities failing the build, lock files (locked restore in CI). CI actions are pinned to commit SHAs;
-  Dependabot keeps everything current. Releases are code-signed (Windows) and come with checksums and GitHub
-  build provenance.
+  Dependabot keeps everything current. Releases come with SHA-256 checksums and GitHub build provenance
+  (`gh attestation verify <file> --repo SemBricks/UltimateProgrammingTester`).
 
 ## Project layout
 
